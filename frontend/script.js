@@ -33,17 +33,17 @@ async function signup() {
     });
     const data = await res.json();
     if (res.ok) {
-      alert("💕 Account created! Please login.");
+      alert("Account created! Please login.");
       showLogin();
       document.getElementById("loginUsername").value = username;
-    } else alert(data.message || "Something went wrong 🌸");
-  } catch (err) { alert("Backend server is not running 🌸"); }
+    } else alert(data.message || "Something went wrong");
+  } catch (err) { alert("Backend server is not running"); }
 }
 
 async function login() {
   const username = document.getElementById("loginUsername").value.trim();
   const password = document.getElementById("loginPassword").value;
-  if (!username || !password) return alert("Please enter both username and password 🌸");
+  if (!username || !password) return alert("Please enter both username and password");
   try {
     const res = await fetch(`${API_BASE}/login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -55,8 +55,8 @@ async function login() {
       localStorage.setItem("userId", data.userId);
       localStorage.setItem("username", data.username);
       initApp();
-    } else alert(data.message || "Invalid credentials 🌸");
-  } catch (err) { alert("Backend server is not running 🌸"); }
+    } else alert(data.message || "Invalid credentials");
+  } catch (err) { alert("Backend server is not running"); }
 }
 
 function logout() {
@@ -125,6 +125,8 @@ function switchView(view) {
   }
   const profilePopup = document.getElementById("profilePopup");
   if (profilePopup) profilePopup.classList.remove("active");
+  const noticePopup = document.getElementById("noticePopup");
+  if (noticePopup) noticePopup.classList.remove("active");
   
   // Close mobile sidebar if open
   const sidebar = document.getElementById("sidebar");
@@ -151,9 +153,17 @@ async function loadTasks() {
 // PROFILE POPUP LOGIC
 function toggleProfilePopup() {
   const popup = document.getElementById('profilePopup');
-  if (popup) {
-    popup.classList.toggle('active');
-  }
+  const notice = document.getElementById('noticePopup');
+  if (notice) notice.classList.remove('active');
+  if (popup) popup.classList.toggle('active');
+}
+
+function toggleNoticePopup() {
+  const popup = document.getElementById('noticePopup');
+  const profile = document.getElementById('profilePopup');
+  if (profile) profile.classList.remove('active');
+  if (popup) popup.classList.toggle('active');
+  if (window.lucide) lucide.createIcons();
 }
 
 // MOBILE MENU LOGIC
@@ -175,6 +185,11 @@ document.addEventListener('click', function(e) {
       popup.classList.remove('active');
     }
   }
+  const notice = document.getElementById('noticePopup');
+  const noticeWrap = document.getElementById('noticeWrap');
+  if (notice && notice.classList.contains('active') && noticeWrap && !noticeWrap.contains(e.target)) {
+    notice.classList.remove('active');
+  }
 });
 
 async function loadProfile() {
@@ -189,7 +204,7 @@ async function loadProfile() {
     const profComp = document.getElementById("profileCompleted");
     if (profComp) profComp.textContent = data.totalCompleted;
     const profStreak = document.getElementById("profileStreak");
-    if (profStreak) profStreak.textContent = `${data.streak} 🔥`;
+    if (profStreak) profStreak.textContent = data.streak ?? 0;
     const profSince = document.getElementById("profileMemberSince");
     if (profSince) profSince.textContent = new Date(data.memberSince).toLocaleDateString("en-US", { month: 'long', year: 'numeric' });
     
@@ -224,7 +239,7 @@ async function addTask() {
   const today = new Date();
   const dueDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const userId = localStorage.getItem("userId");
-  const task = { title, description: "", category: "💼 Work", dueDate, completed: false, userId, priority: "medium" };
+  const task = { title, description: "", category: "Work", dueDate, completed: false, userId, priority: "medium" };
   try {
     await fetch(`${API_BASE}/tasks`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -232,7 +247,7 @@ async function addTask() {
     });
     input.value = "";
     loadTasks();
-  } catch (err) { alert("Failed to add task 🌸"); }
+  } catch (err) { alert("Failed to add task"); }
 }
 
 // --- ADD / EDIT TASK MODAL LOGIC ---
@@ -254,6 +269,17 @@ function setTaskModalMode(mode) {
   document.getElementById("taskModalSubmitLabel").textContent = isEdit ? "Save Changes" : "Add Task";
 }
 
+function setTaskCategory(name) {
+  const el = document.getElementById("modalTaskCategoryText");
+  if (!el) return;
+  const clean = categoryName(name);
+  el.dataset.category = clean;
+  el.innerHTML = `<i data-lucide="${categoryIcon(clean)}"></i> ${escapeInsightText(clean)}`;
+  const list = document.getElementById("customCategoryList");
+  if (list) list.style.display = "none";
+  if (window.lucide) lucide.createIcons();
+}
+
 function openAddTaskModal() {
   editingTaskId = null;
   setTaskModalMode("add");
@@ -266,8 +292,7 @@ function openAddTaskModal() {
   dateInput.value = dateStr;
   dateInput.min = dateStr; // Restrict past dates
 
-  const catText = document.getElementById("modalTaskCategoryText");
-  if(catText) catText.innerText = "💼 Work";
+  setTaskCategory("Work");
   
   const priText = document.getElementById("modalTaskPriorityText");
   if(priText) priText.innerText = "Medium";
@@ -293,12 +318,12 @@ async function submitModalTask() {
   
   const title = document.getElementById("modalTaskTitle").value.trim();
   const dueDate = document.getElementById("modalTaskDue").value;
-  const category = document.getElementById("modalTaskCategoryText").innerText.trim();
+  const category = document.getElementById("modalTaskCategoryText").dataset.category || "Work";
   const priority = document.getElementById("modalTaskPriorityText").innerText.trim().toLowerCase();
   const description = document.getElementById("modalTaskDesc").value.trim();
 
   if (!title) {
-    alert("Please enter a task title! 🌸");
+    alert("Please enter a task title.");
     return;
   }
 
@@ -322,9 +347,9 @@ async function submitModalTask() {
     closeAddTaskModal();
     await loadTasks();
   } catch (err) {
-    alert(taskId ? "Failed to update task 🌸" : "Failed to add task 🌸");
+    alert(taskId ? "Failed to update task." : "Failed to add task.");
   } finally {
-    isSubmittingTask = false;
+  isSubmittingTask = false;
   }
 }
 
@@ -409,7 +434,7 @@ function renderTasks() {
     if (searchQuery && !(task.title || "").toLowerCase().includes(searchQuery)) return;
     if (filterStatus === "active" && task.completed) return;
     if (filterStatus === "completed" && !task.completed) return;
-    if (filterCategory !== "all" && task.category !== filterCategory) return;
+    if (filterCategory !== "all" && categoryName(task.category) !== filterCategory) return;
     if (filterPriority !== "all" && priority !== filterPriority) return;
 
     if (completedBeforeToday(task)) return;
@@ -428,7 +453,7 @@ function renderTasks() {
         <strong>${task.title}</strong>
         ${task.description ? `<p style="font-size:13px; color:var(--text-muted); margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${task.description}</p>` : ""}
         <div style="margin-top: 8px;">
-          ${task.category ? `<span class="category-badge">${task.category}</span>` : ""}
+          ${task.category ? categoryBadge(task.category) : ""}
           <small>Due: ${task.dueDate}</small>
         </div>
       </div>
@@ -445,7 +470,7 @@ function renderTasks() {
     } else if (diffDays < 0) {
       if(overdueList) overdueList.appendChild(div);
       counts.overdue++;
-    } else if (diffDays === 0) {
+    } else if (diffDays === 0 || (task.completed && diffDays > 0)) {
       if(todayList) todayList.appendChild(div);
       counts.today++;
     } else {
@@ -456,37 +481,38 @@ function renderTasks() {
 
   // Render Routines in Routines Column if not completed
   if (typeof routines !== 'undefined' && filterStatus !== "completed") {
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = localDateKey(new Date());
     routines.forEach(r => {
-      const todayEntry = r.history.find(h => h.date === todayStr) || { status: 'pending' };
-      const isCompleted = todayEntry.status === 'completed';
+      const status = routineDotStatus(r, todayStr);
+      if (status !== "pending" && status !== "completed") return;
+      const isCompleted = status === "completed";
       
       if (searchQuery && !(r.title || "").toLowerCase().includes(searchQuery)) return;
-      if (filterCategory !== "all" && r.category !== filterCategory) return;
+      if (filterCategory !== "all" && categoryName(r.category) !== filterCategory) return;
       if (filterPriority !== "all") return;
       
-      const div = document.createElement("div");
+        const div = document.createElement("div");
       div.className = `task ${isCompleted ? 'completed' : ''}`;
-      div.style.cursor = "pointer";
-      div.onclick = (e) => {
-        if(!e.target.closest('button')) switchView('routines');
-      };
-      div.innerHTML = `
-        <div style="flex:1;">
-          <strong>${r.icon} ${r.title}</strong>
-          <div style="margin-top: 8px;">
-            <span class="category-badge" style="background:var(--bg-main); color:var(--text-muted); border: 1px solid var(--border);">Routine</span>
-            ${r.category ? `<span class="category-badge">${r.category}</span>` : ""}
+        div.style.cursor = "pointer";
+        div.onclick = (e) => {
+          if(!e.target.closest('button')) switchView('routines');
+        };
+        div.innerHTML = `
+          <div style="flex:1;">
+          <strong class="labeled-icon">${routineIconHtml(r)} ${escapeInsightText(r.title || "")}</strong>
+            <div style="margin-top: 8px;">
+              <span class="category-badge" style="background:var(--bg-main); color:var(--text-muted); border: 1px solid var(--border);">Routine</span>
+              ${r.category ? categoryBadge(r.category) : ""}
+            </div>
           </div>
-        </div>
-        <div class="buttons" style="margin-left:16px;">
-          <button class="complete-btn ${isCompleted ? 'done' : ''}" onclick="event.stopPropagation(); ${isCompleted ? '' : `completeRoutine('${r._id}');`}" title="${isCompleted ? 'Completed' : 'Mark as Done'}">
+          <div class="buttons" style="margin-left:16px;">
+          <button class="complete-btn ${isCompleted ? 'done' : ''}" onclick="event.stopPropagation(); ${isCompleted ? `undoRoutine('${r._id}')` : `completeRoutine('${r._id}')`}" title="${isCompleted ? 'Undo' : 'Mark as Done'}">
             ${isCompleted ? '<i data-lucide="check"></i>' : ''}
-          </button>
-        </div>
-      `;
-      if(routineList) routineList.appendChild(div);
-      counts.routines++;
+            </button>
+          </div>
+        `;
+        if(routineList) routineList.appendChild(div);
+        counts.routines++;
     });
   }
 
@@ -519,6 +545,71 @@ function renderTasks() {
   lucide.createIcons();
 }
 
+function missedDaysBeforeToday(routine) {
+  if (routine.paused) return 0;
+  let missed = 0;
+  const cursor = new Date();
+  cursor.setHours(0, 0, 0, 0);
+  for (let i = 0; i < 21; i++) {
+    cursor.setDate(cursor.getDate() - 1);
+    const status = routineDotStatus(routine, localDateKey(cursor));
+    if (status === "missed") missed += 1;
+    else if (status === "off") continue;
+    else break;
+  }
+  return missed;
+}
+
+function renderHomeNotes(overdueTasks, routineList, todayStr) {
+  const box = document.getElementById("noticeList");
+  const badge = document.getElementById("noticeBadge");
+  if (!box) return;
+  const notes = [];
+
+  if (overdueTasks.length === 1) {
+    notes.push({ kind: "overdue", icon: "clock", label: "Overdue", title: overdueTasks[0].title, detail: "Finish it soon" });
+  } else if (overdueTasks.length === 2) {
+    notes.push({ kind: "overdue", icon: "clock", label: "Overdue", title: `${overdueTasks[0].title} and ${overdueTasks[1].title}`, detail: "Finish them soon" });
+  } else if (overdueTasks.length > 2) {
+    notes.push({ kind: "overdue", icon: "clock", label: "Overdue", title: `${overdueTasks.length} tasks`, detail: "Finish them soon" });
+  }
+
+  const slipping = routineList
+    .map((routine) => ({ routine, missed: missedDaysBeforeToday(routine) }))
+    .filter((item) => item.missed >= 2 && routineDotStatus(item.routine, todayStr) !== "completed")
+    .sort((a, b) => b.missed - a.missed);
+
+  if (slipping.length === 1) {
+    const { routine, missed } = slipping[0];
+    const when = routineDotStatus(routine, todayStr) === "pending" ? "Do it today" : "Do it on the next day";
+    notes.push({ kind: "routine", icon: "repeat", label: "Routine", title: routine.title, detail: `Missed ${missed} days. ${when}` });
+  } else if (slipping.length > 1) {
+    const first = slipping[0].routine.title;
+    const second = slipping[1].routine.title;
+    const named = slipping.length === 2 ? `${first} and ${second}` : `${first}, ${second}, and ${slipping.length - 2} more`;
+    notes.push({ kind: "routine", icon: "repeat", label: "Routine", title: named, detail: "Missed a few days. Do them soon" });
+  }
+
+  if (badge) {
+    badge.hidden = notes.length === 0;
+    badge.textContent = notes.length ? String(notes.length) : "";
+  }
+  if (!notes.length) {
+    box.innerHTML = `<p class="notice-empty">You're all caught up.</p>`;
+    return;
+  }
+  box.innerHTML = notes.map((note) => `
+    <article class="home-note is-${note.kind}">
+      <span class="home-note-icon"><i data-lucide="${note.icon}"></i></span>
+      <div class="home-note-copy">
+        <small>${escapeInsightText(note.label)}</small>
+        <strong>${escapeInsightText(note.title)}</strong>
+        <span>${escapeInsightText(note.detail)}</span>
+      </div>
+    </article>
+  `).join("");
+}
+
 // --- RENDER OVERVIEW (DASHBOARD) ---
 function renderOverview() {
   const username = localStorage.getItem("username") || "there";
@@ -542,11 +633,16 @@ function renderOverview() {
 
   const overdueTasks = tasks.filter(t => !t.completed && dueDay(t) && dueDay(t) < todayStr);
   const dueTodayTasks = tasks.filter(t => dueDay(t) === todayStr);
-  const openToday = overdueTasks.length + dueTodayTasks.filter(t => !t.completed).length + routineList.filter(r => !routineDoneOn(r, todayStr)).length;
-  const doneCount = dueTodayTasks.filter(t => t.completed).length + routineList.filter(r => routineDoneOn(r, todayStr)).length;
-  const totalToday = overdueTasks.length + dueTodayTasks.length + routineList.length;
+  const earlyDone = tasks.filter(t => taskCountDay(t) === todayStr && dueDay(t) > todayStr);
+  const dueRoutines = routineList.filter(r => {
+    const status = routineDotStatus(r, todayStr);
+    return status === "pending" || status === "completed";
+  });
+  const openToday = overdueTasks.length + dueTodayTasks.filter(t => !t.completed).length + dueRoutines.filter(r => routineDotStatus(r, todayStr) !== "completed").length;
+  const doneCount = dueTodayTasks.filter(t => t.completed).length + earlyDone.length + dueRoutines.filter(r => routineDotStatus(r, todayStr) === "completed").length;
+  const totalToday = overdueTasks.length + dueTodayTasks.length + earlyDone.length + dueRoutines.length;
   const progressPct = totalToday ? Math.round((doneCount / totalToday) * 100) : 0;
-
+  
   const elDashSub = document.getElementById("dashSubGreeting");
   if (elDashSub) {
     if (totalToday === 0) elDashSub.textContent = "Nothing on the list today.";
@@ -560,6 +656,7 @@ function renderOverview() {
   if (progressLabel) progressLabel.textContent = totalToday ? `${doneCount} of ${totalToday} done` : "No items for today";
   if (progressPctEl) progressPctEl.textContent = `${progressPct}%`;
   if (progressFill) progressFill.style.width = `${progressPct}%`;
+  renderHomeNotes(overdueTasks, routineList, todayStr);
 
   const todayList = document.getElementById("homeTodayList");
   const todayCount = document.getElementById("homeTodayCount");
@@ -575,12 +672,12 @@ function renderOverview() {
         </div>
       </div>`;
     const routineRow = (routine) => {
-      const done = routineDoneOn(routine, todayStr);
+      const done = routineDotStatus(routine, todayStr) === "completed";
       return `
         <div class="home-row ${done ? "done" : ""}" onclick="switchView('routines')">
-          <button type="button" class="complete-btn ${done ? "done" : ""}" onclick="event.stopPropagation(); ${done ? "" : `completeRoutine('${routine._id}')`}" title="${done ? "Completed" : "Mark as Done"}">${done ? '<i data-lucide="check"></i>' : ""}</button>
+          <button type="button" class="complete-btn ${done ? "done" : ""}" onclick="event.stopPropagation(); ${done ? `undoRoutine('${routine._id}')` : `completeRoutine('${routine._id}')`}" title="${done ? "Undo" : "Mark as Done"}">${done ? '<i data-lucide="check"></i>' : ""}</button>
           <div class="home-row-copy">
-            <strong>${escapeInsightText(`${routine.icon || ""} ${routine.title}`.trim())}</strong>
+            <strong class="labeled-icon">${routineIconHtml(routine)} ${escapeInsightText(routine.title || "")}</strong>
             <small>Routine</small>
           </div>
         </div>`;
@@ -592,20 +689,26 @@ function renderOverview() {
       overdueTasks.forEach(task => { html += taskRow(task, "Overdue"); });
     }
     const openDue = dueTodayTasks.filter(t => !t.completed);
-    const openRoutines = routineList.filter(r => !routineDoneOn(r, todayStr));
+    const openRoutines = dueRoutines.filter(r => routineDotStatus(r, todayStr) !== "completed");
     if (openDue.length || openRoutines.length) {
       if (overdueTasks.length) html += `<div class="home-group-label">Due today</div>`;
-      openDue.forEach(task => { html += taskRow(task, task.category || "Task"); });
+      openDue.forEach(task => { html += taskRow(task, categoryName(task.category || "Task")); });
       openRoutines.forEach(routine => { html += routineRow(routine); });
     }
-    const doneDue = dueTodayTasks.filter(t => t.completed);
-    const doneRoutines = routineList.filter(r => routineDoneOn(r, todayStr));
-    if (doneDue.length || doneRoutines.length) {
-      html += `<div class="home-group-label">Done</div>`;
-      doneDue.forEach(task => { html += taskRow(task, task.category || "Task"); });
-      doneRoutines.forEach(routine => { html += routineRow(routine); });
-    }
     todayList.innerHTML = html || `<div class="home-empty-box"><p class="home-empty">Nothing planned for today.</p></div>`;
+
+    const doneDue = dueTodayTasks.filter(t => t.completed);
+    const doneRoutines = dueRoutines.filter(r => routineDotStatus(r, todayStr) === "completed");
+    const doneCard = document.getElementById("homeDoneCard");
+    const doneList = document.getElementById("homeDoneList");
+    if (doneList) {
+      let doneHtml = "";
+      doneDue.forEach(task => { doneHtml += taskRow(task, categoryName(task.category || "Task")); });
+      earlyDone.forEach(task => { doneHtml += taskRow(task, earlyDueLabel(task)); });
+      doneRoutines.forEach(routine => { doneHtml += routineRow(routine); });
+      doneList.innerHTML = doneHtml;
+    }
+    if (doneCard) doneCard.hidden = !(doneDue.length || earlyDone.length || doneRoutines.length);
   }
 
   const upcomingList = document.getElementById("homeUpcomingList");
@@ -623,8 +726,8 @@ function renderOverview() {
         return `<div class="home-row" onclick="openTaskDetails('${task._id}')">
           <div class="home-row-copy">
             <strong>${escapeInsightText(task.title)}</strong>
-            <small>${escapeInsightText(task.category || "Task")}</small>
-          </div>
+            <small>${escapeInsightText(categoryName(task.category || "Task"))}</small>
+              </div>
           <span class="home-date-chip">${escapeInsightText(when)}</span>
         </div>`;
       }).join("");
@@ -641,7 +744,7 @@ function openTaskDetails(id) {
   document.getElementById("panelTitle").textContent = task.title;
   document.getElementById("panelDesc").textContent = task.description || "No description provided.";
   document.getElementById("panelPriority").textContent = taskPriority(task).toUpperCase();
-  document.getElementById("panelCategory").textContent = task.category || "General";
+  document.getElementById("panelCategory").textContent = categoryName(task.category || "General");
   document.getElementById("panelDue").textContent = new Date(task.dueDate).toLocaleDateString("en-US", { day: 'numeric', month: 'short', year: 'numeric' });
   document.getElementById("panelCreated").textContent = new Date(task.createdAt).toLocaleDateString("en-US", { day: 'numeric', month: 'short', year: 'numeric' });
   
@@ -674,6 +777,7 @@ async function loadRoutines() {
       renderRoutines();
       renderTasks();
       renderOverview();
+      if (document.getElementById("analyticsView")?.style.display === "flex") renderAnalytics();
     }
   } catch (err) { console.error("Failed to load routines", err); }
 }
@@ -682,80 +786,123 @@ function renderRoutines() {
   const list = document.getElementById("routinesList");
   if (!list) return;
   list.innerHTML = "";
+  const todayStr = localDateKey(new Date());
+  const weekKeys = currentWeekKeys(new Date());
   
   if (routines.length === 0) {
     list.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding:50px 20px;">
       <p style="font-size:24px; color:var(--text-muted); font-weight:600;">Ready to set some daily goals?</p>
     </div>`;
-    document.getElementById("routinesProgressText").textContent = `0/0`;
+    document.getElementById("routinesProgressText").textContent = "None today";
     document.getElementById("routinesProgressBar").style.width = `0%`;
     document.getElementById("routinesProgressMsg").textContent = `Ready to set some daily goals?`;
     return;
   }
   
-  const today = new Date().toISOString().split("T")[0];
-  let completedToday = 0;
-  
-  routines.forEach(r => {
-    const todayEntry = r.history.find(h => h.date === today) || { status: 'pending' };
-    const isCompleted = todayEntry.status === 'completed';
-    const isMissed = todayEntry.status === 'missed';
-    
-    if (isCompleted) completedToday++;
-    
-    let statusText = 'Pending';
-    let statusColor = 'var(--text-muted)';
-    let btnHtml = `<button onclick="completeRoutine('${r._id}')" style="background:transparent; color:var(--text-muted); border:1px solid var(--border); padding:6px 10px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center;" title="Mark done"><i data-lucide="check" style="width:16px; height:16px;"></i></button>`;
-    
-    if (isCompleted) {
-      statusText = 'Completed';
-      statusColor = 'var(--primary)';
-      btnHtml = `<span style="color:var(--primary); font-weight:600; font-size:13px;"><i data-lucide="check" style="width:14px; margin-right:4px;"></i> Completed</span>`;
-    } else if (isMissed) {
-      statusText = 'Missed';
-      statusColor = '#ef4444';
-      btnHtml = `<span style="color:#ef4444; font-weight:600; font-size:13px;">Missed</span>`;
+  const dueToday = routines.filter((routine) => {
+    const status = routineDotStatus(routine, todayStr);
+    return status === "pending" || status === "completed";
+  });
+  const completedToday = dueToday.filter((routine) => routineDotStatus(routine, todayStr) === "completed").length;
+
+  routines.forEach((routine) => {
+    const status = routineDotStatus(routine, todayStr);
+    const streak = `${routine.currentStreak || 0}-day streak`;
+    const meta = routine.paused ? `Paused · ${streak} kept` : streak;
+    let action = `<span class="routine-status">Not today</span>`;
+    if (status === "pending") {
+      action = `<button type="button" class="complete-btn" onclick="completeRoutine('${routine._id}')" title="Mark as Done"></button>`;
+    } else if (status === "completed") {
+      action = `<button type="button" class="complete-btn done" onclick="undoRoutine('${routine._id}')" title="Undo"><i data-lucide="check"></i></button><span class="routine-status done">Done today</span>`;
+    } else if (status === "paused" || routine.paused) {
+      action = `<span class="routine-status">Paused</span>`;
     }
     
     list.innerHTML += `
-      <div class="task" style="position:relative; flex-direction:column; justify-content:space-between; display:flex; background:var(--card-bg); padding:24px; border-radius:20px; border:none; box-shadow:0 4px 24px rgba(0,0,0,0.04);">
-        <div style="display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px;">
-          <div style="font-size:32px; width:56px; height:56px; background:var(--bg-main); border-radius:14px; display:flex; align-items:center; justify-content:center;">${r.icon}</div>
-          <button onclick="deleteRoutine('${r._id}')" style="background:transparent; color:#ef4444; border:none; cursor:pointer; width:auto; height:auto; padding:8px;" title="Delete Routine"><i data-lucide="trash-2" style="width:18px; height:18px;"></i></button>
-        </div>
-        <div>
-          <h4 style="font-size:18px; font-weight:700; margin-bottom:8px; color:var(--text-main);">${r.title}</h4>
-          <div style="margin-bottom:12px;">
-            <span class="category-badge">${r.category || "🏠 Personal"}</span>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--text-muted); margin-bottom:20px;">
-            <span style="font-weight:600;"><i data-lucide="flame" style="width:14px; margin-right:4px; vertical-align:middle; color:#ea580c;"></i> ${r.currentStreak}-day streak</span>
-            <span>Status: <span style="color:${statusColor}; font-weight:700;">${statusText}</span></span>
+      <article class="routine-card ${routine.paused ? "is-paused" : ""}">
+        <div class="routine-card-top">
+          <div class="routine-icon">${routineIconHtml(routine)}</div>
+          <div class="routine-card-actions">
+            <button type="button" class="routine-icon-btn" onclick="editRoutine('${routine._id}')" title="Edit"><i data-lucide="pencil"></i></button>
+            <button type="button" class="routine-icon-btn" onclick="toggleRoutinePause('${routine._id}')" title="${routine.paused ? "Resume" : "Pause"}"><i data-lucide="${routine.paused ? "play" : "pause"}"></i></button>
+            <button type="button" class="routine-icon-btn danger" onclick="deleteRoutine('${routine._id}')" title="Delete Routine"><i data-lucide="trash-2"></i></button>
           </div>
         </div>
-        <div style="margin-top:auto; display:flex; justify-content:flex-end;">
-          ${btnHtml}
+        <h4>${escapeInsightText(routine.title || "")}</h4>
+        <div class="routine-meta">
+          ${categoryBadge(routine.category || "Personal")}
+          <span>${escapeInsightText(routineScheduleLabel(routine))}</span>
         </div>
-      </div>
+        <p class="routine-streak"><i data-lucide="flame"></i> ${escapeInsightText(meta)}</p>
+        <p class="routine-week-line">${escapeInsightText(routineWeekLine(routine, weekKeys, todayStr))}</p>
+        <div class="routine-card-foot">${action}</div>
+      </article>
     `;
   });
   
-  const pct = Math.round((completedToday / routines.length) * 100) || 0;
-  document.getElementById("routinesProgressText").textContent = `${completedToday}/${routines.length}`;
+  const pct = dueToday.length ? Math.round((completedToday / dueToday.length) * 100) : 0;
+  document.getElementById("routinesProgressText").textContent = dueToday.length ? `${completedToday} of ${dueToday.length}` : "None today";
   document.getElementById("routinesProgressBar").style.width = `${pct}%`;
-  document.getElementById("routinesProgressMsg").textContent = `You've completed ${completedToday} of your ${routines.length} routines today!`;
+  document.getElementById("routinesProgressMsg").textContent = dueToday.length
+    ? `${completedToday} of ${dueToday.length} routines due today are finished.`
+    : "No routines are scheduled for today.";
   
   lucide.createIcons();
 }
 
+let editingRoutineId = null;
+
+function setRoutineModalDays(days) {
+  document.querySelectorAll("#routineDays .day-chip").forEach((btn) => {
+    btn.classList.toggle("active", days.includes(Number(btn.dataset.day)));
+  });
+}
+
+function selectedRoutineDays() {
+  return [...document.querySelectorAll("#routineDays .day-chip.active")].map((btn) => Number(btn.dataset.day));
+}
+
+function toggleRoutineDay(day) {
+  const btn = document.querySelector(`#routineDays .day-chip[data-day="${day}"]`);
+  if (!btn) return;
+  if (btn.classList.contains("active") && selectedRoutineDays().length === 1) return;
+  btn.classList.toggle("active");
+}
+
+function setRoutineDays(preset) {
+  if (preset === "weekdays") setRoutineModalDays([1, 2, 3, 4, 5]);
+  else if (preset === "weekends") setRoutineModalDays([0, 6]);
+  else setRoutineModalDays([0, 1, 2, 3, 4, 5, 6]);
+}
+
 function openAddRoutineModal() {
+  editingRoutineId = null;
+  document.getElementById("routineModalHeading").textContent = "Create a Routine";
+  document.getElementById("routineModalSubmit").textContent = "Save Routine";
   document.getElementById("routineTitle").value = "";
-  document.getElementById("routineIcon").value = "💧";
+  const category = document.getElementById("routineCategory");
+  if (category) category.value = "Personal";
+  setRoutineDays("all");
+  document.getElementById("addRoutineModal").style.display = "flex";
+  document.getElementById("routineTitle").focus();
+}
+
+function editRoutine(id) {
+  const routine = routines.find((item) => item._id === id);
+  if (!routine) return;
+  editingRoutineId = id;
+  document.getElementById("routineModalHeading").textContent = "Edit Routine";
+  document.getElementById("routineModalSubmit").textContent = "Save changes";
+  document.getElementById("routineTitle").value = routine.title || "";
+  const category = document.getElementById("routineCategory");
+  if (category) category.value = categoryName(routine.category || "Personal");
+  setRoutineModalDays(routineActiveDays(routine));
   document.getElementById("addRoutineModal").style.display = "flex";
   document.getElementById("routineTitle").focus();
 }
 
 function closeAddRoutineModal() {
+  editingRoutineId = null;
   document.getElementById("addRoutineModal").style.display = "none";
 }
 
@@ -763,31 +910,66 @@ let isSubmittingRoutine = false;
 async function submitRoutine() {
   if (isSubmittingRoutine) return;
   const title = document.getElementById("routineTitle").value.trim();
-  const icon = document.getElementById("routineIcon").value.trim();
-  const category = document.getElementById("routineCategory") ? document.getElementById("routineCategory").value : "🏠 Personal";
+  const category = document.getElementById("routineCategory") ? document.getElementById("routineCategory").value : "Personal";
+  const icon = categoryIcon(category);
+  const activeDays = selectedRoutineDays();
   const userId = localStorage.getItem("userId");
   
   if (!title) return alert("Please enter a routine name!");
+  if (!activeDays.length) return alert("Pick at least one day.");
   
   isSubmittingRoutine = true;
   try {
+    if (editingRoutineId) {
+      await fetch(`${API_BASE}/routines/${editingRoutineId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, icon, category, activeDays })
+      });
+    } else {
     await fetch(`${API_BASE}/routines`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, title, icon: icon || '💧', category })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, title, icon, category, activeDays })
     });
+    }
     closeAddRoutineModal();
     loadRoutines();
-  } catch (err) { alert("Error adding routine."); }
-  finally { isSubmittingRoutine = false; }
+  } catch (err) {
+    alert(editingRoutineId ? "Error saving routine." : "Error adding routine.");
+  } finally {
+    isSubmittingRoutine = false;
+  }
 }
 
 async function completeRoutine(id) {
   try {
-    await fetch(`${API_BASE}/routines/${id}/complete`, {
-      method: "PUT"
-    });
+    const res = await fetch(`${API_BASE}/routines/${id}/complete`, { method: "PUT" });
+    if (!res.ok) throw new Error("complete failed");
     loadRoutines();
   } catch (err) { alert("Error completing routine."); }
+}
+
+async function undoRoutine(id) {
+  try {
+    const res = await fetch(`${API_BASE}/routines/${id}/undo`, { method: "PUT" });
+    if (!res.ok) throw new Error("undo failed");
+    loadRoutines();
+  } catch (err) { alert("Error undoing routine."); }
+}
+
+async function toggleRoutinePause(id) {
+  const routine = routines.find((item) => item._id === id);
+  if (!routine) return;
+  try {
+    const res = await fetch(`${API_BASE}/routines/${id}/pause`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused: !routine.paused })
+    });
+    if (!res.ok) throw new Error("pause failed");
+    loadRoutines();
+  } catch (err) { alert("Error updating routine."); }
 }
 
 async function deleteRoutine(id) {
@@ -814,7 +996,7 @@ async function toggleComplete(id) {
   try {
     const res = await fetch(`${API_BASE}/tasks/${id}`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ 
         completed,
         completedAt: task.completedAt
       })
@@ -843,7 +1025,7 @@ function editTask(id) {
   dateInput.removeAttribute("min");
 
   const catText = document.getElementById("modalTaskCategoryText");
-  if (catText) catText.innerText = task.category || "💼 Work";
+  setTaskCategory(task.category || "Work");
 
   const priText = document.getElementById("modalTaskPriorityText");
   if (priText) {
@@ -862,7 +1044,7 @@ function editTask(id) {
 }
 
 async function deleteTask(id) {
-  if (!confirm("Delete this task? 🌸")) return;
+  if (!confirm("Delete this task?")) return;
   try {
     await fetch(`${API_BASE}/tasks/${id}`, { method: "DELETE" });
     loadTasks();
@@ -1068,8 +1250,297 @@ function finishedOn(task, dateKey) {
   return localDateKey(completed) === dateKey;
 }
 
+function taskCountDay(task) {
+  const due = dueDay(task);
+  if (!task.completed || !task.completedAt) return due;
+  const completed = new Date(task.completedAt);
+  if (Number.isNaN(completed.getTime())) return due;
+  const finished = localDateKey(completed);
+  if (due && finished < due) return finished;
+  return due;
+}
+
+function earlyDueLabel(task) {
+  const due = dueDay(task);
+  const tomorrow = new Date();
+  tomorrow.setHours(0, 0, 0, 0);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (due === localDateKey(tomorrow)) return "Due tomorrow";
+  const [year, month, day] = due.split("-").map(Number);
+  const when = new Date(year, month - 1, day).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return `Due ${when}`;
+}
+
 function routineDoneOn(routine, dateKey) {
-  return (routine.history || []).some(h => h.date === dateKey && h.status === "completed");
+  return routineDotStatus(routine, dateKey) === "completed";
+}
+
+const CATEGORY_ICONS = {
+  Work: "briefcase",
+  Study: "book-open",
+  Projects: "laptop",
+  Personal: "house",
+  Shopping: "shopping-bag"
+};
+
+function categoryName(value) {
+  const text = String(value || "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return text || "Personal";
+}
+
+function categoryIcon(value) {
+  return CATEGORY_ICONS[categoryName(value)] || "circle";
+}
+
+function categoryBadge(value) {
+  const name = categoryName(value);
+  return `<span class="category-badge"><i data-lucide="${categoryIcon(name)}"></i>${escapeInsightText(name)}</span>`;
+}
+
+function routineIconName(routine) {
+  const stored = String((routine && routine.icon) || "");
+  if (/^[a-z0-9-]+$/i.test(stored)) return stored;
+  return categoryIcon(routine && routine.category);
+}
+
+function routineIconHtml(routine) {
+  return `<i data-lucide="${routineIconName(routine)}"></i>`;
+}
+
+function routineActiveDays(routine) {
+  const days = Array.isArray(routine.activeDays) ? routine.activeDays.map(Number).filter((day) => day >= 0 && day <= 6) : [];
+  return days.length ? [...new Set(days)] : [0, 1, 2, 3, 4, 5, 6];
+}
+
+function routineCreatedKey(routine) {
+  if (!routine.createdAt) return "";
+  const created = new Date(routine.createdAt);
+  if (Number.isNaN(created.getTime())) return "";
+  return localDateKey(created);
+}
+
+function routineDotStatus(routine, dateKey) {
+  const createdKey = routineCreatedKey(routine);
+  if (createdKey && dateKey < createdKey) return "empty";
+  const entry = (routine.history || []).find((item) => item.date === dateKey);
+  if (entry && entry.status) return entry.status;
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  if (!routineActiveDays(routine).includes(date.getDay())) return "off";
+  if (routine.paused && (!routine.pausedAt || dateKey >= routine.pausedAt)) return "paused";
+  const todayStr = localDateKey(new Date());
+  if (dateKey === todayStr) return "pending";
+  if (dateKey < todayStr) return "missed";
+  return "off";
+}
+
+function routineScheduleLabel(routine) {
+  const days = routineActiveDays(routine).slice().sort((a, b) => a - b);
+  const key = days.join(",");
+  if (key === "0,1,2,3,4,5,6") return "Every day";
+  if (key === "1,2,3,4,5") return "Weekdays";
+  if (key === "0,6") return "Weekends";
+  return days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(", ");
+}
+
+function startOfWeek(date) {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  const weekday = day.getDay();
+  const fromMonday = weekday === 0 ? 6 : weekday - 1;
+  day.setDate(day.getDate() - fromMonday);
+  return day;
+}
+
+function currentWeekKeys(date) {
+  const start = startOfWeek(date);
+  const keys = [];
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(start);
+    day.setDate(start.getDate() + i);
+    keys.push(localDateKey(day));
+  }
+  return keys;
+}
+
+function monthDateKeys(year, monthIndex) {
+  const last = new Date(year, monthIndex + 1, 0).getDate();
+  const keys = [];
+  for (let day = 1; day <= last; day++) keys.push(localDateKey(new Date(year, monthIndex, day)));
+  return keys;
+}
+
+function routineWeekLine(routine, weekKeys, todayStr) {
+  let due = 0;
+  let done = 0;
+  weekKeys.forEach((key) => {
+    if (key > todayStr) return;
+    const status = routineDotStatus(routine, key);
+    if (status === "completed" || status === "missed" || status === "pending") {
+      due += 1;
+      if (status === "completed") done += 1;
+    }
+  });
+  if (!due) return "Nothing scheduled this week yet.";
+  return `${done} of ${due} done this week`;
+}
+
+function countLabel(count, singular) {
+  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+}
+
+function monthPerformanceMessage(done, planned, monthName, closed, singular) {
+  const noun = singular || "item";
+  if (!planned) {
+    return closed ? `${monthName} had no ${noun}s on the list.` : `${monthName} is open, and no ${noun}s are scheduled yet.`;
+  }
+  const pct = Math.round((done / planned) * 100);
+  const finished = `${countLabel(done, noun)} of ${planned}`;
+  if (!closed) return `So far in ${monthName}, ${finished} are finished. The summary arrives on the last day.`;
+  if (pct >= 85) return `${monthName} is complete. You finished ${finished}. That was a strong month.`;
+  if (pct >= 60) return `${monthName} is complete. You finished ${finished}. A steady month.`;
+  if (!done) return `${monthName} is complete. No ${noun}s were finished. Next month starts clean.`;
+  return `${monthName} is complete. You finished ${finished}. Next month can be a little easier.`;
+}
+
+function insightDayStat(key, todayStr, kind) {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const ahead = key > todayStr;
+  let planned = 0;
+  let done = 0;
+  if (!ahead && kind !== "routines") {
+    const dueTasks = tasks.filter((task) => taskCountDay(task) === key);
+    planned += dueTasks.length;
+    done += dueTasks.filter((task) => task.completed).length;
+  }
+  if (!ahead && kind !== "tasks") {
+    const plannedRoutines = (routines || []).filter((routine) => ["completed", "missed", "pending"].includes(routineDotStatus(routine, key)));
+    planned += plannedRoutines.length;
+    done += plannedRoutines.filter((routine) => routineDotStatus(routine, key) === "completed").length;
+  }
+  return {
+    key,
+    label: date.toLocaleDateString("en-US", { weekday: "short" }),
+    fullLabel: date.toLocaleDateString("en-US", { weekday: "long" }),
+    planned,
+    done,
+    pct: planned ? Math.round((done / planned) * 100) : 0,
+    isToday: key === todayStr,
+    ahead
+  };
+}
+
+function weekBoardHtml(days) {
+  return days.map((day) => {
+    const value = day.ahead ? "·" : (!day.planned ? "–" : String(day.done));
+    const done = !day.ahead && day.done > 0 ? "is-done" : "";
+    return `
+      <div class="day-tile ${day.isToday ? "is-today" : ""} ${day.ahead ? "is-ahead" : ""} ${done}">
+        <span>${day.label}</span>
+        <strong>${value}</strong>
+      </div>
+    `;
+  }).join("");
+}
+
+function improvePhrase(label) {
+  const name = String(label || "").toLowerCase();
+  if (name.includes("english")) return "Practice English more.";
+  if (name.includes("read")) return "Read more.";
+  if (name.includes("study")) return "Study more.";
+  if (name.includes("workout") || name.includes("exercise") || name.includes("gym")) return "Move more.";
+  const clean = String(label || "").replace(/\s*\([^)]*\)/g, "").trim();
+  return clean ? `Spend more time on ${clean}.` : "Pick one habit and stay with it.";
+}
+
+function monthCoachLines(keys) {
+  const categories = {};
+  let taskDone = 0;
+  let routineDone = 0;
+  keys.forEach((key) => {
+    tasks.forEach((task) => {
+      if (taskCountDay(task) !== key) return;
+      const name = categoryName(task.category || "Personal");
+      if (!categories[name]) categories[name] = { done: 0, planned: 0 };
+      categories[name].planned += 1;
+      if (task.completed) {
+        categories[name].done += 1;
+        taskDone += 1;
+      }
+    });
+    (routines || []).forEach((routine) => {
+      const status = routineDotStatus(routine, key);
+      if (!["completed", "missed", "pending"].includes(status)) return;
+      const name = categoryName(routine.category || "Personal");
+      if (!categories[name]) categories[name] = { done: 0, planned: 0 };
+      categories[name].planned += 1;
+      if (status === "completed") {
+        categories[name].done += 1;
+        routineDone += 1;
+      }
+    });
+  });
+
+  let topCategory = "";
+  let topDone = 0;
+  let weakCategory = null;
+  Object.entries(categories).forEach(([name, stat]) => {
+    if (stat.done > topDone) {
+      topCategory = name;
+      topDone = stat.done;
+    }
+    if (stat.planned >= 2) {
+      const ratio = stat.done / stat.planned;
+      if (!weakCategory || ratio < weakCategory.ratio) weakCategory = { name, ratio };
+    }
+  });
+
+  let weakRoutine = null;
+  (routines || []).forEach((routine) => {
+    let planned = 0;
+    let done = 0;
+    keys.forEach((key) => {
+      const status = routineDotStatus(routine, key);
+      if (!["completed", "missed", "pending"].includes(status)) return;
+      planned += 1;
+      if (status === "completed") done += 1;
+    });
+    if (planned < 3) return;
+    const ratio = done / planned;
+    if (!weakRoutine || ratio < weakRoutine.ratio) weakRoutine = { title: routine.title, ratio };
+  });
+
+  let focus = "Keep this pace next month.";
+  if (weakRoutine && weakRoutine.ratio < 0.6) focus = improvePhrase(weakRoutine.title);
+  else if (weakCategory && weakCategory.ratio < 0.6) focus = improvePhrase(weakCategory.name);
+
+  return [
+    `You finished ${taskDone} tasks and ${routineDone} routines.`,
+    topCategory ? `You worked on ${topCategory} more.` : "",
+    focus
+  ].filter(Boolean);
+}
+
+function weekSummaryText(done, planned, prevDone, singular) {
+  const open = Math.max(planned - done, 0);
+  let summary = planned === 0
+    ? `No ${singular}s were due from Monday through today.`
+    : (open === 0 ? `All ${countLabel(done, singular)} finished since Monday.` : `Since Monday, ${countLabel(done, singular)} finished and ${open} still open.`);
+  const gap = Math.abs(done - prevDone);
+  if (gap >= 2) summary += ` ${gap} ${done > prevDone ? "more" : "fewer"} than last week.`;
+  return summary;
+}
+
+function bestDaySentence(days) {
+  const elapsed = days.filter((day) => !day.ahead && day.done > 0);
+  if (!elapsed.length) return "";
+  const maxDone = Math.max(...elapsed.map((day) => day.done));
+  const winners = [...new Set(elapsed.filter((day) => day.done === maxDone).map((day) => day.fullLabel))];
+  const lower = elapsed.filter((day) => day.done < maxDone).map((day) => day.done);
+  const next = lower.length ? Math.max(...lower) : 0;
+  if (winners.length === 1 && maxDone >= 2 && maxDone >= next + 2) return `${winners[0]} was the clearest day.`;
+  return "";
 }
 
 function escapeInsightText(value) {
@@ -1087,8 +1558,9 @@ function renderAnalytics() {
 
   const dueToday = tasks.filter(t => dueDay(t) === todayStr);
   const dueTodayDone = dueToday.filter(t => t.completed).length;
-  const routinesDoneToday = routineList.filter(r => routineDoneOn(r, todayStr)).length;
-  const planned = dueToday.length + routineList.length;
+  const dueRoutines = routineList.filter(r => ["pending", "completed"].includes(routineDotStatus(r, todayStr)));
+  const routinesDoneToday = dueRoutines.filter(r => routineDotStatus(r, todayStr) === "completed").length;
+  const planned = dueToday.length + dueRoutines.length;
   const donePlanned = dueTodayDone + routinesDoneToday;
   const todayPct = planned ? Math.round((donePlanned / planned) * 100) : 0;
 
@@ -1138,93 +1610,64 @@ function renderAnalytics() {
     setText("insightFocusSub", "Open Tasks to clear them.");
   }
 
-  const last7Days = [];
-  for (let i = 6; i >= 0; i--) {
-    const day = new Date(today);
-    day.setDate(today.getDate() - i);
-    last7Days.push(localDateKey(day));
-  }
-  const weekSet = new Set(last7Days);
-  const weekDays = last7Days.map(key => {
-    const [year, month, day] = key.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    const dueTasks = tasks.filter(t => dueDay(t) === key);
-    const activeRoutines = routineList.filter(r => {
-      if (!r.createdAt) return true;
-      const created = new Date(r.createdAt);
-      return Number.isNaN(created.getTime()) || localDateKey(created) <= key;
-    });
-    const planned = dueTasks.length + activeRoutines.length;
-    const done = dueTasks.filter(t => t.completed).length + activeRoutines.filter(r => routineDoneOn(r, key)).length;
-    return {
-      label: date.toLocaleDateString("en-US", { weekday: "short" }),
-      planned,
-      done,
-      pct: planned ? Math.round((done / planned) * 100) : 0,
-      isToday: key === todayStr
-    };
-  });
-  const weekPlanned = weekDays.reduce((sum, day) => sum + day.planned, 0);
-  const weekDone = weekDays.reduce((sum, day) => sum + day.done, 0);
-  setText("insightWeekSummary", weekPlanned === 0 ? "Nothing was due this week." : `You finished ${weekDone} of ${weekPlanned} things due this week.`);
-  const weekBox = document.getElementById("weekProgress");
-  if (weekBox) {
-    weekBox.innerHTML = weekDays.map(day => `
-      <div class="week-day ${day.isToday ? "is-today" : ""}" title="${day.planned ? `${day.done} of ${day.planned} finished` : "Nothing due"}">
-        <span class="week-day-name">${day.label}</span>
-        <div class="week-day-track"><div class="week-day-fill" style="height:${day.pct}%"></div></div>
-        <strong>${day.planned ? `${day.done}/${day.planned}` : "—"}</strong>
-        <span class="week-day-count">${day.planned ? `${day.pct}%` : ""}</span>
-      </div>
-    `).join("");
-  }
+  const weekKeys = currentWeekKeys(today);
 
-  const weekCats = {};
-  tasks.forEach(t => {
-    if (!t.category || !t.completed || !t.completedAt) return;
-    const completed = new Date(t.completedAt);
-    if (Number.isNaN(completed.getTime()) || !weekSet.has(localDateKey(completed))) return;
-    weekCats[t.category] = (weekCats[t.category] || 0) + 1;
-  });
-  routineList.forEach(r => {
-    if (!r.category) return;
-    const count = (r.history || []).filter(h => h.status === "completed" && weekSet.has(h.date)).length;
-    if (count) weekCats[r.category] = (weekCats[r.category] || 0) + count;
-  });
-  let bestCat = "";
-  let bestCount = 0;
-  Object.entries(weekCats).forEach(([cat, count]) => {
-    if (count > bestCount) {
-      bestCat = cat;
-      bestCount = count;
+  const paintChart = (kind, countId, boardId) => {
+    const days = weekKeys.map((key) => insightDayStat(key, todayStr, kind));
+    const done = days.reduce((sum, day) => sum + day.done, 0);
+    setText(countId, done);
+    const board = document.getElementById(boardId);
+    if (board) board.innerHTML = weekBoardHtml(days);
+  };
+  paintChart("tasks", "taskWeekCount", "taskWeekProgress");
+  paintChart("routines", "routineWeekCount", "routineWeekProgress");
+  setText("taskWeekNote", overdue ? `${overdue} overdue` : "");
+
+  const monthIndex = today.getMonth();
+  const monthYear = today.getFullYear();
+  const lastDay = new Date(monthYear, monthIndex + 1, 0).getDate();
+  const isMonthEnd = today.getDate() === lastDay;
+  const showLastMonth = today.getDate() <= 3 && !isMonthEnd;
+  const monthPanel = document.getElementById("monthSummaryPanel");
+  if (monthPanel) monthPanel.hidden = !(isMonthEnd || showLastMonth);
+  if (isMonthEnd || showLastMonth) {
+    const summaryMonth = showLastMonth ? new Date(monthYear, monthIndex - 1, 1) : today;
+    const summaryKeys = monthDateKeys(summaryMonth.getFullYear(), summaryMonth.getMonth());
+    setText("monthSummaryTitle", summaryMonth.toLocaleDateString("en-US", { month: "long" }));
+    const lines = document.getElementById("monthSummaryLines");
+    if (lines) {
+      lines.innerHTML = monthCoachLines(summaryKeys).map((line) => `<li>${escapeInsightText(line)}</li>`).join("");
     }
-  });
-  setText("insightTopCategoryName", bestCat || "—");
-  setText("insightTopCategoryCount", bestCat ? `${bestCount} finished this week` : "Nothing finished this week yet.");
+  }
 
-  const categoryStats = {};
-  tasks.forEach(t => {
-    const cat = t.category || "General";
-    if (!categoryStats[cat]) categoryStats[cat] = { total: 0, completed: 0 };
-    categoryStats[cat].total++;
-    if (t.completed) categoryStats[cat].completed++;
-  });
-  const categoryBox = document.getElementById("insightCategories");
-  if (categoryBox) {
-    const rows = Object.entries(categoryStats).sort((a, b) => b[1].completed - a[1].completed || b[1].total - a[1].total);
-    if (rows.length === 0) {
-      categoryBox.innerHTML = `<p class="insights-empty">Finish a task to see how your categories compare.</p>`;
+  const habitsBox = document.getElementById("insightHabits");
+  if (habitsBox) {
+    if (!routineList.length) {
+      habitsBox.innerHTML = "";
     } else {
-      categoryBox.innerHTML = rows.map(([name, stat]) => {
-        const pct = stat.total ? Math.round((stat.completed / stat.total) * 100) : 0;
-        return `<div class="insight-cat-row">
-          <div class="insight-cat-meta"><strong>${escapeInsightText(name)}</strong><span>${stat.completed} of ${stat.total}</span></div>
-          <div class="insight-cat-track"><div class="insight-cat-fill" style="width:${pct}%"></div></div>
+      habitsBox.innerHTML = routineList.map((routine) => {
+        let due = 0;
+        let done = 0;
+        weekKeys.forEach((key) => {
+          if (key > todayStr) return;
+          const status = routineDotStatus(routine, key);
+          if (!["completed", "missed", "pending"].includes(status)) return;
+          due += 1;
+          if (status === "completed") done += 1;
+        });
+        const streak = routine.currentStreak || 0;
+        return `<div class="habit-row">
+          <span class="habit-icon">${routineIconHtml(routine)}</span>
+          <div class="habit-main">
+            <strong>${escapeInsightText(routine.title || "")}</strong>
+          </div>
+          <span class="habit-score"><i data-lucide="flame"></i> ${streak} · ${done}/${due || 0}</span>
         </div>`;
       }).join("");
     }
   }
 
+  if (window.lucide) lucide.createIcons();
 }
 
 window.onload = () => {

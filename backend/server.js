@@ -193,59 +193,105 @@ app.put("/tasks/:id", async (req, res) => {
 
 /* ----------------- ROUTINES ----------------- */
 
+const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
+function localDateKey(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function startOfLocalDay(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function addLocalDays(date, days) {
+  const next = startOfLocalDay(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function normalizeActiveDays(days) {
+  if (!Array.isArray(days)) return null;
+  const cleaned = [...new Set(days.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))];
+  return cleaned.length ? cleaned : null;
+}
+
+function activeDaysOf(routine) {
+  return normalizeActiveDays(routine.activeDays) || ALL_WEEKDAYS.slice();
+}
+
+function syncRoutineHistory(routine) {
+  const today = startOfLocalDay(new Date());
+  const todayStr = localDateKey(today);
+  const created = startOfLocalDay(routine.createdAt || new Date());
+  if (created > today) created.setTime(today.getTime());
+
+  const days = activeDaysOf(routine);
+  routine.activeDays = days;
+  if (typeof routine.paused !== "boolean") routine.paused = false;
+  if (!routine.pausedAt) routine.pausedAt = "";
+
+  const historyMap = {};
+  (routine.history || []).forEach((entry) => {
+    if (entry && entry.date) historyMap[entry.date] = entry.status;
+  });
+
+  const newHistory = [];
+  let currentStreak = 0;
+  for (let day = new Date(created); day <= today; day = addLocalDays(day, 1)) {
+    const dateStr = localDateKey(day);
+    const scheduled = days.includes(day.getDay());
+    const existing = historyMap[dateStr];
+    let status;
+
+    if (existing === "completed") {
+      status = "completed";
+    } else if (!scheduled) {
+      status = "off";
+    } else if (routine.paused && dateStr >= (routine.pausedAt || todayStr)) {
+      status = "paused";
+    } else if (existing === "paused" && dateStr !== todayStr) {
+      status = "paused";
+    } else if (dateStr === todayStr) {
+      status = "pending";
+    } else if (existing === "off") {
+      status = "off";
+    } else {
+      status = "missed";
+    }
+
+    newHistory.push({ date: dateStr, status });
+    if (status === "completed") currentStreak++;
+    else if (status === "missed") currentStreak = 0;
+  }
+
+  routine.history = newHistory;
+  routine.currentStreak = currentStreak;
+  if (currentStreak > (routine.longestStreak || 0)) {
+    routine.longestStreak = currentStreak;
+  }
+  routine.totalCompleted = newHistory.filter((entry) => entry.status === "completed").length;
+  routine.missedDays = newHistory.filter((entry) => entry.status === "missed").length;
+  return routine;
+}
+
 app.get("/routines", async (req, res) => {
   try {
     const userId = req.query.userId;
     const routines = await Routine.find({ userId });
-    
-    const today = new Date().toISOString().split("T")[0];
-    
-    for (let routine of routines) {
-      let updated = false;
-      const createdDate = new Date(routine.createdAt).toISOString().split("T")[0];
-      const start = new Date(createdDate);
-      const end = new Date(today);
-      
-      const historyMap = {};
-      routine.history.forEach(h => historyMap[h.date] = h.status);
-      
-      const newHistory = [];
-      let currentStreak = 0;
-      
-      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        const dateStr = d.toISOString().split("T")[0];
-        let status = historyMap[dateStr];
-        
-        if (!status) {
-          status = (dateStr === today) ? 'pending' : 'missed';
-          updated = true;
-        } else if (status === 'pending' && dateStr !== today) {
-          // If a past day was left as pending, it should now be missed
-          status = 'missed';
-          updated = true;
-        }
-        
-        newHistory.push({ date: dateStr, status });
-        
-        if (status === 'completed') {
-          currentStreak++;
-        } else if (status === 'missed') {
-          currentStreak = 0;
-        }
-      }
-      
-      if (updated || routine.currentStreak !== currentStreak) {
-        routine.history = newHistory;
-        routine.currentStreak = currentStreak;
-        if (currentStreak > routine.longestStreak) {
-          routine.longestStreak = currentStreak;
-        }
-        routine.totalCompleted = newHistory.filter(h => h.status === 'completed').length;
-        routine.missedDays = newHistory.filter(h => h.status === 'missed').length;
+
+    for (const routine of routines) {
+      const before = (routine.history || []).map((entry) => `${entry.date}:${entry.status}`).join("|");
+      const streakBefore = routine.currentStreak || 0;
+      const longestBefore = routine.longestStreak || 0;
+      syncRoutineHistory(routine);
+      const after = routine.history.map((entry) => `${entry.date}:${entry.status}`).join("|");
+      if (before !== after || streakBefore !== routine.currentStreak || longestBefore !== routine.longestStreak) {
         await routine.save();
       }
     }
-    
+
     res.json(routines);
   } catch (err) {
     res.status(500).json(err);
@@ -254,12 +300,36 @@ app.get("/routines", async (req, res) => {
 
 app.post("/routines", async (req, res) => {
   try {
-    const routine = new Routine(req.body);
-    const today = new Date().toISOString().split("T")[0];
-    routine.history.push({ date: today, status: 'pending' });
+    const routine = new Routine({
+      userId: req.body.userId,
+      title: req.body.title,
+      icon: req.body.icon || "💧",
+      category: req.body.category || "🏠 Personal",
+      activeDays: normalizeActiveDays(req.body.activeDays) || ALL_WEEKDAYS.slice(),
+      paused: false,
+      pausedAt: ""
+    });
+    syncRoutineHistory(routine);
     await routine.save();
     res.json(routine);
-  } catch(err) {
+  } catch (err) {
+    res.status(500).json(err);
+  }
+});
+
+app.put("/routines/:id", async (req, res) => {
+  try {
+    const routine = await Routine.findById(req.params.id);
+    if (!routine) return res.status(404).json({ message: "Routine not found" });
+    if (typeof req.body.title === "string" && req.body.title.trim()) routine.title = req.body.title.trim();
+    if (typeof req.body.icon === "string") routine.icon = req.body.icon.trim() || "💧";
+    if (typeof req.body.category === "string" && req.body.category.trim()) routine.category = req.body.category.trim();
+    const days = normalizeActiveDays(req.body.activeDays);
+    if (days) routine.activeDays = days;
+    syncRoutineHistory(routine);
+    await routine.save();
+    res.json(routine);
+  } catch (err) {
     res.status(500).json(err);
   }
 });
@@ -267,27 +337,58 @@ app.post("/routines", async (req, res) => {
 app.put("/routines/:id/complete", async (req, res) => {
   try {
     const routine = await Routine.findById(req.params.id);
-    const today = new Date().toISOString().split("T")[0];
-    
-    const todayEntry = routine.history.find(h => h.date === today);
-    if (todayEntry) {
-      if (todayEntry.status === 'pending') {
-        todayEntry.status = 'completed';
-        routine.currentStreak++;
-        if (routine.currentStreak > routine.longestStreak) {
-          routine.longestStreak = routine.currentStreak;
-        }
-        routine.totalCompleted++;
-      }
-    } else {
-      routine.history.push({ date: today, status: 'completed' });
-      routine.currentStreak++;
-      routine.totalCompleted++;
+    if (!routine) return res.status(404).json({ message: "Routine not found" });
+    const today = startOfLocalDay(new Date());
+    const todayStr = localDateKey(today);
+    if (routine.paused) return res.status(400).json({ message: "Routine is paused" });
+    if (!activeDaysOf(routine).includes(today.getDay())) {
+      return res.status(400).json({ message: "Routine is not scheduled today" });
     }
-    
+    const todayEntry = routine.history.find((entry) => entry.date === todayStr);
+    if (todayEntry) todayEntry.status = "completed";
+    else routine.history.push({ date: todayStr, status: "completed" });
+    syncRoutineHistory(routine);
     await routine.save();
     res.json(routine);
-  } catch(err) {
+  } catch (err) {
+    res.status(500).json(err);
+  }
+});
+
+app.put("/routines/:id/undo", async (req, res) => {
+  try {
+    const routine = await Routine.findById(req.params.id);
+    if (!routine) return res.status(404).json({ message: "Routine not found" });
+    const todayStr = localDateKey(new Date());
+    const todayEntry = routine.history.find((entry) => entry.date === todayStr);
+    if (todayEntry && todayEntry.status === "completed") todayEntry.status = "pending";
+    syncRoutineHistory(routine);
+    await routine.save();
+    res.json(routine);
+  } catch (err) {
+    res.status(500).json(err);
+  }
+});
+
+app.put("/routines/:id/pause", async (req, res) => {
+  try {
+    const routine = await Routine.findById(req.params.id);
+    if (!routine) return res.status(404).json({ message: "Routine not found" });
+    const todayStr = localDateKey(new Date());
+    if (req.body.paused) {
+      if (!routine.paused) {
+        routine.paused = true;
+        routine.pausedAt = todayStr;
+      }
+    } else if (routine.paused) {
+      syncRoutineHistory(routine);
+      routine.paused = false;
+      routine.pausedAt = "";
+    }
+    syncRoutineHistory(routine);
+    await routine.save();
+    res.json(routine);
+  } catch (err) {
     res.status(500).json(err);
   }
 });

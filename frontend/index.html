@@ -187,6 +187,18 @@
         </button>
         <div class="top-nav-spacer"></div>
         <div class="top-nav-actions">
+          <div class="notice-wrap" id="noticeWrap">
+            <button type="button" class="notice-btn" onclick="event.stopPropagation(); toggleNoticePopup()" aria-label="Notifications">
+              <i data-lucide="bell"></i>
+              <span id="noticeBadge" class="notice-badge" hidden></span>
+            </button>
+            <div id="noticePopup" class="notice-popup">
+              <div class="notice-popup-head">Notifications</div>
+              <div id="noticeList" class="notice-list">
+                <p class="notice-empty">You're all caught up.</p>
+              </div>
+            </div>
+          </div>
           <div class="profile-wrap" id="profileDropdownContainer">
             <button type="button" class="profile-dropdown" onclick="event.stopPropagation(); toggleProfilePopup()">
               <div class="avatar"><span id="topNavAvatarLetter">J</span></div>
@@ -250,13 +262,21 @@
               <div id="homeTodayList" class="home-list"></div>
             </section>
 
-            <section class="home-card">
-              <div class="home-card-head">
-                <h3>Coming up</h3>
-                <button type="button" class="home-text-btn" onclick="switchView('tasks')">All tasks</button>
-              </div>
-              <div id="homeUpcomingList" class="home-list"></div>
-            </section>
+            <div class="home-side">
+              <section class="home-card">
+                <div class="home-card-head">
+                  <h3>Coming up</h3>
+                  <button type="button" class="home-text-btn" onclick="switchView('tasks')">All tasks</button>
+                </div>
+                <div id="homeUpcomingList" class="home-list"></div>
+              </section>
+              <section class="home-card" id="homeDoneCard" hidden>
+                <div class="home-card-head">
+                  <h3>Done</h3>
+                </div>
+                <div id="homeDoneList" class="home-list"></div>
+              </section>
+            </div>
           </div>
         </div>
 
@@ -283,11 +303,11 @@
             </select>
             <select id="filterCategory" onchange="renderTasks()">
               <option value="all">All Categories</option>
-              <option value="💼 Work">💼 Work</option>
-              <option value="📚 Study">📚 Study</option>
-              <option value="💻 Projects">💻 Projects</option>
-              <option value="🏠 Personal">🏠 Personal</option>
-              <option value="🛒 Shopping">🛒 Shopping</option>
+              <option value="Work">Work</option>
+              <option value="Study">Study</option>
+              <option value="Projects">Projects</option>
+              <option value="Personal">Personal</option>
+              <option value="Shopping">Shopping</option>
             </select>
             <select id="filterPriority" onchange="renderTasks()">
               <option value="all">All Priorities</option>
@@ -300,7 +320,7 @@
           <!-- TASK CONTAINER -->
           <!-- TASKS LISTS -->
           <div id="noTasksMessage" style="display:none; text-align:center; padding:50px 20px;">
-            <p style="font-size:24px; color:var(--text-muted); font-weight:600;">You're all caught up! 🌟</p>
+            <p style="font-size:24px; color:var(--text-muted); font-weight:600;">You're all caught up!</p>
             <p style="font-size:15px; color:var(--text-muted); margin-top:8px;">Enjoy your free time or add a new task.</p>
           </div>
           <div class="orderly-tasks">
@@ -341,16 +361,18 @@
             <button type="button" class="highlighted-new-btn" onclick="openAddRoutineModal()">+ New Routine</button>
           </div>
           
-          <div style="background:var(--card-bg); padding:24px; border-radius:16px; margin-bottom:30px; border:1px solid var(--border);">
-            <div style="display:flex; justify-content:space-between; margin-bottom:12px;">
-              <span style="font-weight:600; font-size:14px;">Today's progress</span>
-              <span id="routinesProgressText" style="font-weight:600; font-size:14px; color:var(--text-muted);">0/0</span>
+          <section class="routine-today-card">
+            <div class="home-progress-top">
+              <div>
+                <span class="insights-kicker">Today</span>
+                <strong id="routinesProgressText">0 of 0</strong>
+              </div>
             </div>
-            <div style="height:8px; background:var(--input-bg); border-radius:4px; overflow:hidden;">
-              <div id="routinesProgressBar" style="height:100%; width:0%; background:var(--primary); border-radius:4px; transition:width 0.3s;"></div>
+            <div class="home-progress-track">
+              <div id="routinesProgressBar" class="home-progress-fill"></div>
             </div>
-            <p id="routinesProgressMsg" style="margin-top:12px; font-size:13px; color:var(--text-muted);">You've completed 0 of your 0 routines today!</p>
-          </div>
+            <p id="routinesProgressMsg">No routines are scheduled for today.</p>
+          </section>
 
           <div id="routinesList" class="bento-grid">
             <!-- Routines will be injected here -->
@@ -369,7 +391,7 @@
               </div>
               <div style="display: flex; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--border);">
                 <span style="color: var(--text-muted); font-weight: 500;">Current streak</span>
-                <span id="profileStreak" style="font-weight: 700; font-size: 18px;">0 🔥</span>
+                <span style="font-weight: 700; font-size: 18px; display: inline-flex; align-items: center; gap: 6px;"><span id="profileStreak">0</span><i data-lucide="flame"></i></span>
               </div>
               <div style="display: flex; justify-content: space-between;">
                 <span style="color: var(--text-muted); font-weight: 500;">Member since</span>
@@ -407,76 +429,46 @@
         <!-- ANALYTICS VIEW -->
         <div class="main-content insights-page" id="analyticsView" style="display:none; flex-direction:column; overflow-y:auto; height:100%;">
           <header class="insights-header">
-            <div>
-              <h2>Insights</h2>
-              <p id="insightsLead">A clear look at today and the week behind it.</p>
-            </div>
+            <h2>Insights</h2>
             <span id="insightsTodayDate" class="insights-date"></span>
           </header>
 
-          <section class="insights-hero">
+          <section class="insights-pair">
+            <article class="insight-panel chart-panel">
+              <div class="chart-head">
+                <span class="chart-art"><i data-lucide="list-checks"></i></span>
+                <div>
+                  <p class="insights-kicker">Tasks</p>
+                  <strong id="taskWeekCount">0</strong>
+                </div>
+                <span id="taskWeekNote" class="chart-note"></span>
+              </div>
+              <div id="taskWeekProgress" class="bar-chart"></div>
+            </article>
+
+            <article class="insight-panel chart-panel">
+              <div class="chart-head">
+                <span class="chart-art"><i data-lucide="repeat"></i></span>
+                <div>
+                  <p class="insights-kicker">Routines</p>
+                  <strong id="routineWeekCount">0</strong>
+                </div>
+              </div>
+              <div id="routineWeekProgress" class="bar-chart"></div>
+            </article>
+          </section>
+
+          <section id="insightHabits" class="insight-habits"></section>
+
+          <section id="monthSummaryPanel" class="insight-panel month-card" hidden>
+            <div class="month-art"><i data-lucide="sparkles"></i></div>
             <div>
-              <p class="insights-kicker">Today</p>
-              <h3 id="insightHeroTitle">Nothing due today</h3>
-              <p id="insightHeroSub">Add a task to start the day.</p>
-            </div>
-            <div class="insight-ring" id="insightRing" style="--pct:0">
-              <span id="insightRingValue">0%</span>
+              <p class="insights-kicker">Month end</p>
+              <h3 id="monthSummaryTitle">Month</h3>
+              <ul id="monthSummaryLines"></ul>
             </div>
           </section>
 
-          <section class="insights-stats">
-            <article class="insight-stat">
-              <span class="insights-kicker">Finished today</span>
-              <strong id="insightCompletedToday">0</strong>
-              <span id="insightCompletedTodaySub">tasks and routines</span>
-            </article>
-            <article class="insight-stat">
-              <span class="insights-kicker">Still open</span>
-              <strong id="insightPendingTasks">0</strong>
-              <span>waiting to be done</span>
-            </article>
-            <article class="insight-stat">
-              <span class="insights-kicker">Overdue</span>
-              <strong id="insightCarryOver">0</strong>
-              <span>from earlier days</span>
-            </article>
-            <article class="insight-stat">
-              <span class="insights-kicker">Current streak</span>
-              <strong id="insightLongestStreak">0</strong>
-              <span id="insightStreakSub">days in a row</span>
-            </article>
-          </section>
-
-          <section class="insights-split">
-            <article class="insight-panel">
-              <div class="insight-panel-head">
-                <h3>This week</h3>
-                <p id="insightWeekSummary">What you finished over the last 7 days.</p>
-              </div>
-              <div id="weekProgress" class="week-progress"></div>
-            </article>
-            <article class="insight-panel">
-              <div class="insight-panel-head">
-                <h3>Categories</h3>
-                <p>Share of each list that is already done.</p>
-              </div>
-              <div id="insightCategories" class="insight-categories"></div>
-            </article>
-          </section>
-
-          <section class="insights-split">
-            <article class="insight-panel insight-link" onclick="switchView('tasks')">
-              <span class="insights-kicker">Needs attention</span>
-              <h3 id="insightFocusTitle">No overdue tasks</h3>
-              <p id="insightFocusSub">You're clear of yesterday's work.</p>
-            </article>
-            <article class="insight-panel">
-              <span class="insights-kicker">Strongest this week</span>
-              <h3 id="insightTopCategoryName">—</h3>
-              <p id="insightTopCategoryCount">Nothing finished this week yet.</p>
-            </article>
-          </section>
         </div>
         
       </div>
@@ -485,34 +477,47 @@
   </div> <!-- END APP -->
 
   <!-- ADD ROUTINE MODAL -->
-  <div id="addRoutineModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
-    <div style="background: var(--bg-main); width: 90%; max-width: 400px; border-radius: 24px; padding: 30px; position:relative;">
-      <button onclick="closeAddRoutineModal()" class="icon-btn" style="position:absolute; top:20px; right:20px;"><i data-lucide="x"></i></button>
-      <h3 style="font-size: 24px; margin-bottom: 24px; color:var(--text-main);">Create a Routine</h3>
-      
-      <div class="input-wrapper" style="margin-bottom:16px;">
-        <label style="display:block; margin-bottom:8px; font-size:14px; font-weight:600;">Routine Name</label>
-        <input type="text" id="routineTitle" placeholder="e.g. Drink 2L of water" style="width:100%; padding:12px 16px; border-radius:12px; border:1px solid var(--border); background:var(--input-bg);" />
+  <div id="addRoutineModal" class="routine-modal-backdrop" style="display: none;">
+    <div class="routine-modal">
+      <button type="button" onclick="closeAddRoutineModal()" class="icon-btn routine-modal-close"><i data-lucide="x"></i></button>
+      <h3 id="routineModalHeading">Create a Routine</h3>
+
+      <div class="routine-field">
+        <label for="routineTitle">Routine name</label>
+        <input type="text" id="routineTitle" placeholder="e.g. Learn English" />
       </div>
 
-      <div class="input-wrapper" style="margin-bottom:16px;">
-        <label style="display:block; margin-bottom:8px; font-size:14px; font-weight:600;">Icon (Emoji)</label>
-        <input type="text" id="routineIcon" placeholder="💧" style="width:100%; padding:12px 16px; border-radius:12px; border:1px solid var(--border); background:var(--input-bg);" />
-      </div>
-
-      <div class="input-wrapper" style="margin-bottom:24px;">
-        <label style="display:block; margin-bottom:8px; font-size:14px; font-weight:600;">Category</label>
-        <select id="routineCategory" style="width:100%; padding:12px 16px; border-radius:12px; border:1px solid var(--border); background:var(--input-bg); color:var(--text-main);">
-          <option value="💼 Work">💼 Work</option>
-          <option value="📚 Study">📚 Study</option>
-          <option value="💻 Projects">💻 Projects</option>
-          <option value="🏠 Personal" selected>🏠 Personal</option>
-          <option value="🛒 Shopping">🛒 Shopping</option>
+      <div class="routine-field">
+        <label for="routineCategory">Category</label>
+        <select id="routineCategory">
+          <option value="Work">Work</option>
+          <option value="Study">Study</option>
+          <option value="Projects">Projects</option>
+          <option value="Personal" selected>Personal</option>
+          <option value="Shopping">Shopping</option>
         </select>
       </div>
-      
-      <div style="display:flex; justify-content:flex-end; margin-top: 10px;">
-        <button onclick="submitRoutine()" class="auth-primary-btn" style="width:auto; padding:12px 24px; font-size:14px; margin:0;">Save Routine</button>
+
+      <div class="routine-field">
+        <label>Repeat on</label>
+        <div id="routineDays" class="day-picker">
+          <button type="button" class="day-chip active" data-day="1" onclick="toggleRoutineDay(1)">Mon</button>
+          <button type="button" class="day-chip active" data-day="2" onclick="toggleRoutineDay(2)">Tue</button>
+          <button type="button" class="day-chip active" data-day="3" onclick="toggleRoutineDay(3)">Wed</button>
+          <button type="button" class="day-chip active" data-day="4" onclick="toggleRoutineDay(4)">Thu</button>
+          <button type="button" class="day-chip active" data-day="5" onclick="toggleRoutineDay(5)">Fri</button>
+          <button type="button" class="day-chip active" data-day="6" onclick="toggleRoutineDay(6)">Sat</button>
+          <button type="button" class="day-chip active" data-day="0" onclick="toggleRoutineDay(0)">Sun</button>
+        </div>
+        <div class="day-presets">
+          <button type="button" onclick="setRoutineDays('all')">Every day</button>
+          <button type="button" onclick="setRoutineDays('weekdays')">Weekdays</button>
+          <button type="button" onclick="setRoutineDays('weekends')">Weekends</button>
+        </div>
+      </div>
+
+      <div class="routine-modal-actions">
+        <button id="routineModalSubmit" type="button" onclick="submitRoutine()" class="auth-primary-btn">Save Routine</button>
       </div>
     </div>
   </div>
@@ -548,17 +553,17 @@
             <i data-lucide="grid" style="color: var(--text-muted); margin-right: 12px; width: 18px;"></i>
             <div style="flex:1;">
               <span style="font-size:12px; color:var(--text-muted); display:block; line-height:1; margin-bottom:2px;">Category</span>
-              <span id="modalTaskCategoryText" style="font-size:14px; color:var(--text-main);">💼 Work</span>
+              <span id="modalTaskCategoryText" data-category="Work"><i data-lucide="briefcase"></i> Work</span>
             </div>
             <i data-lucide="chevron-down" style="color:var(--text-muted); width:16px;"></i>
           </div>
           
           <div id="customCategoryList" style="display:none; position:absolute; top:calc(100% + 8px); left:0; width:100%; background:var(--card-bg); border-radius:16px; border:1px solid var(--border); box-shadow:0 10px 30px rgba(0,0,0,0.1); z-index:100; overflow:hidden;">
-            <div class="dropdown-item" onclick="document.getElementById('modalTaskCategoryText').innerText = '💼 Work'; this.parentNode.style.display='none';">💼 Work</div>
-            <div class="dropdown-item" onclick="document.getElementById('modalTaskCategoryText').innerText = '📚 Study'; this.parentNode.style.display='none';">📚 Study</div>
-            <div class="dropdown-item" onclick="document.getElementById('modalTaskCategoryText').innerText = '💻 Projects'; this.parentNode.style.display='none';">💻 Projects</div>
-            <div class="dropdown-item" onclick="document.getElementById('modalTaskCategoryText').innerText = '🏠 Personal'; this.parentNode.style.display='none';">🏠 Personal</div>
-            <div class="dropdown-item" onclick="document.getElementById('modalTaskCategoryText').innerText = '🛒 Shopping'; this.parentNode.style.display='none';">🛒 Shopping</div>
+            <button type="button" class="dropdown-item" onclick="setTaskCategory('Work')"><i data-lucide="briefcase"></i> Work</button>
+            <button type="button" class="dropdown-item" onclick="setTaskCategory('Study')"><i data-lucide="book-open"></i> Study</button>
+            <button type="button" class="dropdown-item" onclick="setTaskCategory('Projects')"><i data-lucide="laptop"></i> Projects</button>
+            <button type="button" class="dropdown-item" onclick="setTaskCategory('Personal')"><i data-lucide="house"></i> Personal</button>
+            <button type="button" class="dropdown-item" onclick="setTaskCategory('Shopping')"><i data-lucide="shopping-bag"></i> Shopping</button>
           </div>
         </div>
 
