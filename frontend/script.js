@@ -1385,285 +1385,701 @@ function routineWeekLine(routine, weekKeys, todayStr) {
   return `${done} of ${due} done this week`;
 }
 
-function countLabel(count, singular) {
-  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+function escapeInsightText(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
-function monthPerformanceMessage(done, planned, monthName, closed, singular) {
-  const noun = singular || "item";
-  if (!planned) {
-    return closed ? `${monthName} had no ${noun}s on the list.` : `${monthName} is open, and no ${noun}s are scheduled yet.`;
+let insightsPeriod = "week";
+let insightsMonthCursor = new Date();
+insightsMonthCursor.setDate(1);
+insightsMonthCursor.setHours(0, 0, 0, 0);
+
+function setInsightsPeriod(period) {
+  insightsPeriod = period === "month" ? "month" : "week";
+  if (insightsPeriod === "month") {
+    const now = new Date();
+    insightsMonthCursor = new Date(now.getFullYear(), now.getMonth(), 1);
   }
-  const pct = Math.round((done / planned) * 100);
-  const finished = `${countLabel(done, noun)} of ${planned}`;
-  if (!closed) return `So far in ${monthName}, ${finished} are finished. The summary arrives on the last day.`;
-  if (pct >= 85) return `${monthName} is complete. You finished ${finished}. That was a strong month.`;
-  if (pct >= 60) return `${monthName} is complete. You finished ${finished}. A steady month.`;
-  if (!done) return `${monthName} is complete. No ${noun}s were finished. Next month starts clean.`;
-  return `${monthName} is complete. You finished ${finished}. Next month can be a little easier.`;
+  const weekBtn = document.getElementById("insightsPeriodWeek");
+  const monthBtn = document.getElementById("insightsPeriodMonth");
+  const page = document.getElementById("analyticsView");
+  if (weekBtn) {
+    weekBtn.classList.toggle("active", insightsPeriod === "week");
+    weekBtn.setAttribute("aria-selected", insightsPeriod === "week" ? "true" : "false");
+  }
+  if (monthBtn) {
+    monthBtn.classList.toggle("active", insightsPeriod === "month");
+    monthBtn.setAttribute("aria-selected", insightsPeriod === "month" ? "true" : "false");
+  }
+  if (page) {
+    page.classList.toggle("is-week", insightsPeriod === "week");
+    page.classList.toggle("is-month", insightsPeriod === "month");
+  }
+  const monthNav = document.getElementById("insightsMonthNav");
+  if (monthNav) monthNav.hidden = insightsPeriod !== "month";
+  renderAnalytics();
 }
 
-function insightDayStat(key, todayStr, kind) {
-  const [year, month, day] = key.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  const ahead = key > todayStr;
+function shiftInsightsMonth(delta) {
+  insightsMonthCursor = new Date(insightsMonthCursor.getFullYear(), insightsMonthCursor.getMonth() + delta, 1);
+  const now = new Date();
+  const maxMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (insightsMonthCursor > maxMonth) insightsMonthCursor = maxMonth;
+  renderAnalytics();
+}
+
+function addDaysKey(date, days) {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function insightsAnchorDate() {
+  if (insightsPeriod === "month") return new Date(insightsMonthCursor);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today;
+}
+
+function insightsDateKeys(period, anchor = new Date()) {
+  const day = new Date(anchor);
+  day.setHours(0, 0, 0, 0);
+  if (period === "month") {
+    return monthDateKeys(day.getFullYear(), day.getMonth());
+  }
+  return currentWeekKeys(day);
+}
+
+function insightsPrevKeys(period, anchor = new Date()) {
+  const day = new Date(anchor);
+  day.setHours(0, 0, 0, 0);
+  if (period === "month") {
+    const prev = new Date(day.getFullYear(), day.getMonth() - 1, 1);
+    return monthDateKeys(prev.getFullYear(), prev.getMonth());
+  }
+  const lastWeekAnchor = addDaysKey(startOfWeek(day), -1);
+  return currentWeekKeys(lastWeekAnchor);
+}
+
+function insightsMonthCutoff(keys, todayStr) {
+  const lastKey = keys[keys.length - 1] || todayStr;
+  return lastKey < todayStr ? lastKey : todayStr;
+}
+
+function insightsPrevMonthName(anchor) {
+  const prev = new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1);
+  return prev.toLocaleDateString("en-US", { month: "long" });
+}
+
+function insightsElapsedKeys(keys, todayStr) {
+  return keys.filter((key) => key <= todayStr);
+}
+
+function insightsDayDoneCount(key) {
+  const taskDone = tasks.filter((task) => task.completed && taskCountDay(task) === key).length;
+  const routineDone = (routines || []).filter((routine) => routineDotStatus(routine, key) === "completed").length;
+  return taskDone + routineDone;
+}
+
+function insightsDayPlannedCount(key) {
+  const taskPlanned = tasks.filter((task) => taskCountDay(task) === key).length;
+  const routinePlanned = (routines || []).filter((routine) => ["completed", "missed", "pending"].includes(routineDotStatus(routine, key))).length;
+  return taskPlanned + routinePlanned;
+}
+
+function insightsPeriodTotals(keys, todayStr) {
+  const elapsed = insightsElapsedKeys(keys, todayStr);
   let planned = 0;
   let done = 0;
-  if (!ahead && kind !== "routines") {
-    const dueTasks = tasks.filter((task) => taskCountDay(task) === key);
-    planned += dueTasks.length;
-    done += dueTasks.filter((task) => task.completed).length;
+  elapsed.forEach((key) => {
+    planned += insightsDayPlannedCount(key);
+    done += insightsDayDoneCount(key);
+  });
+  return { planned, done, pct: planned ? Math.round((done / planned) * 100) : 0, elapsed };
+}
+
+function insightsWeekBuckets(keys, todayStr) {
+  const buckets = [];
+  for (let start = 0; start < keys.length; start += 7) {
+    const slice = keys.slice(start, start + 7);
+    if (!slice.length) continue;
+    let done = 0;
+    let planned = 0;
+    let hasToday = false;
+    let allAhead = true;
+    slice.forEach((key) => {
+      if (key === todayStr) hasToday = true;
+      if (key <= todayStr) {
+        allAhead = false;
+        done += insightsDayDoneCount(key);
+        planned += insightsDayPlannedCount(key);
+      }
+    });
+    const index = buckets.length + 1;
+    const pct = planned ? Math.round((done / planned) * 100) : 0;
+    buckets.push({
+      key: `w${index}`,
+      label: `Wk ${index}`,
+      fullLabel: `Week ${index}`,
+      done,
+      planned,
+      pct,
+      isToday: hasToday,
+      ahead: allAhead
+    });
   }
-  if (!ahead && kind !== "tasks") {
-    const plannedRoutines = (routines || []).filter((routine) => ["completed", "missed", "pending"].includes(routineDotStatus(routine, key)));
-    planned += plannedRoutines.length;
-    done += plannedRoutines.filter((routine) => routineDotStatus(routine, key) === "completed").length;
+  return buckets;
+}
+
+function insightsBarDays(keys, todayStr, period) {
+  if (period === "week") {
+    return keys.map((key) => {
+      const [year, month, day] = key.split("-").map(Number);
+      const date = new Date(year, month - 1, day);
+      return {
+        key,
+        label: date.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 3),
+        fullLabel: date.toLocaleDateString("en-US", { weekday: "long" }),
+        done: key > todayStr ? 0 : insightsDayDoneCount(key),
+        planned: key > todayStr ? 0 : insightsDayPlannedCount(key),
+        isToday: key === todayStr,
+        ahead: key > todayStr
+      };
+    });
   }
+  return insightsWeekBuckets(keys, todayStr);
+}
+
+function insightsHeatLevel(done, maxDone) {
+  if (!done) return 0;
+  if (!maxDone) return 1;
+  const ratio = done / maxDone;
+  if (ratio >= 0.85) return 4;
+  if (ratio >= 0.6) return 3;
+  if (ratio >= 0.35) return 2;
+  return 1;
+}
+
+function insightsBestStreakInKeys(routine, keys, todayStr) {
+  let best = 0;
+  let current = 0;
+  keys.forEach((key) => {
+    if (key > todayStr) return;
+    const status = routineDotStatus(routine, key);
+    if (status === "completed") {
+      current += 1;
+      best = Math.max(best, current);
+    } else if (status === "missed" || status === "pending") {
+      current = 0;
+    }
+  });
+  return Math.max(best, routine.longestStreak || 0, routine.currentStreak || 0);
+}
+
+function insightsWeekendDipDetail(keys, todayStr) {
+  let weekendPlanned = 0;
+  let weekendDone = 0;
+  let weekdayPlanned = 0;
+  let weekdayDone = 0;
+  keys.forEach((key) => {
+    if (key > todayStr) return;
+    const [year, month, day] = key.split("-").map(Number);
+    const weekday = new Date(year, month - 1, day).getDay();
+    const planned = insightsDayPlannedCount(key);
+    const done = insightsDayDoneCount(key);
+    if (weekday === 0 || weekday === 6) {
+      weekendPlanned += planned;
+      weekendDone += done;
+    } else {
+      weekdayPlanned += planned;
+      weekdayDone += done;
+    }
+  });
+  if (!weekendPlanned && !weekdayPlanned) return { text: "Weekends look calm so far." };
+  const weekendPct = weekendPlanned ? weekendDone / weekendPlanned : 0;
+  const weekdayPct = weekdayPlanned ? weekdayDone / weekdayPlanned : 0;
+  if (weekdayPlanned >= 2 && weekendPlanned >= 1 && weekdayPct > 0) {
+    const drop = Math.round(Math.max(0, (weekdayPct - weekendPct) / weekdayPct) * 100);
+    if (drop >= 15) return { text: `Saturdays and Sundays are ${drop}% lower than weekdays.` };
+  }
+  if (!weekendDone) return { text: "Nothing logged on weekends." };
+  return { text: `${weekendDone} finished across weekends.` };
+}
+
+function insightsTasksOnTime(periodTasks) {
+  const done = periodTasks.filter((task) => task.completed);
+  if (!done.length) {
+    return {
+      onTime: 0,
+      late: 0,
+      total: 0,
+      pct: 0,
+      title: "No finished tasks yet",
+      lateText: "Nothing finished late"
+    };
+  }
+  const onTime = done.filter((task) => {
+    const due = dueDay(task);
+    if (!due || !task.completedAt) return true;
+    const completed = new Date(task.completedAt);
+    if (Number.isNaN(completed.getTime())) return true;
+    return localDateKey(completed) <= due;
+  }).length;
+  const late = Math.max(done.length - onTime, 0);
+  const pct = Math.round((onTime / done.length) * 100);
   return {
-    key,
-    label: date.toLocaleDateString("en-US", { weekday: "short" }),
-    fullLabel: date.toLocaleDateString("en-US", { weekday: "long" }),
-    planned,
-    done,
-    pct: planned ? Math.round((done / planned) * 100) : 0,
-    isToday: key === todayStr,
-    ahead
+    onTime,
+    late,
+    total: done.length,
+    pct,
+    title: `${onTime} of ${done.length} finished before the due date`,
+    lateText: `${late} finished late`
   };
 }
 
-function weekBoardHtml(days) {
-  return days.map((day) => {
-    const value = day.ahead ? "·" : (!day.planned ? "–" : String(day.done));
-    const done = !day.ahead && day.done > 0 ? "is-done" : "";
-    return `
-      <div class="day-tile ${day.isToday ? "is-today" : ""} ${day.ahead ? "is-ahead" : ""} ${done}">
-        <span>${day.label}</span>
-        <strong>${value}</strong>
-      </div>
-    `;
-  }).join("");
-}
-
-function improvePhrase(label) {
-  const name = String(label || "").toLowerCase();
-  if (name.includes("english")) return "Practice English more.";
-  if (name.includes("read")) return "Read more.";
-  if (name.includes("study")) return "Study more.";
-  if (name.includes("workout") || name.includes("exercise") || name.includes("gym")) return "Move more.";
-  const clean = String(label || "").replace(/\s*\([^)]*\)/g, "").trim();
-  return clean ? `Spend more time on ${clean}.` : "Pick one habit and stay with it.";
-}
-
-function monthCoachLines(keys) {
-  const categories = {};
-  let taskDone = 0;
-  let routineDone = 0;
+function insightsRoutinePeriodStats(routine, keys, todayStr) {
+  let due = 0;
+  let done = 0;
+  let missed = 0;
   keys.forEach((key) => {
+    if (key > todayStr) return;
+    const status = routineDotStatus(routine, key);
+    if (!["completed", "missed", "pending"].includes(status)) return;
+    due += 1;
+    if (status === "completed") done += 1;
+    if (status === "missed") missed += 1;
+  });
+  return { due, done, missed, pct: due ? Math.round((done / due) * 100) : 0 };
+}
+
+function insightsBestDay(days) {
+  const elapsed = days.filter((day) => !day.ahead && day.done > 0);
+  if (!elapsed.length) return null;
+  return elapsed.reduce((best, day) => (day.done > best.done ? day : best), elapsed[0]);
+}
+
+function insightsMostSkipped(routineList, keys, todayStr) {
+  let worst = null;
+  routineList.forEach((routine) => {
+    const stats = insightsRoutinePeriodStats(routine, keys, todayStr);
+    if (stats.missed <= 0) return;
+    if (!worst || stats.missed > worst.missed || (stats.missed === worst.missed && stats.pct < worst.pct)) {
+      worst = { title: routine.title || "Routine", missed: stats.missed, pct: stats.pct };
+    }
+  });
+  return worst;
+}
+
+function insightsWeekendDip(keys, todayStr) {
+  let weekendPlanned = 0;
+  let weekendDone = 0;
+  let weekdayPlanned = 0;
+  let weekdayDone = 0;
+  keys.forEach((key) => {
+    if (key > todayStr) return;
+    const [year, month, day] = key.split("-").map(Number);
+    const weekday = new Date(year, month - 1, day).getDay();
+    const planned = insightsDayPlannedCount(key);
+    const done = insightsDayDoneCount(key);
+    if (weekday === 0 || weekday === 6) {
+      weekendPlanned += planned;
+      weekendDone += done;
+    } else {
+      weekdayPlanned += planned;
+      weekdayDone += done;
+    }
+  });
+  if (!weekendPlanned && !weekdayPlanned) return null;
+  if (!weekendDone && weekendPlanned === 0) {
+    return { text: "Nothing logged on weekends yet." };
+  }
+  if (!weekendDone) return { text: "Nothing logged on weekends." };
+  const weekendPct = weekendPlanned ? weekendDone / weekendPlanned : 0;
+  const weekdayPct = weekdayPlanned ? weekdayDone / weekdayPlanned : 0;
+  if (weekdayPlanned >= 2 && weekendPlanned >= 1 && weekendPct + 0.2 < weekdayPct) {
+    return { text: `Weekends are softer — ${Math.round(weekendPct * 100)}% done.` };
+  }
+  return { text: `${weekendDone} finished across weekends.` };
+}
+
+function insightsCategoryBreakdown(keys, todayStr) {
+  const map = {};
+  insightsElapsedKeys(keys, todayStr).forEach((key) => {
     tasks.forEach((task) => {
-      if (taskCountDay(task) !== key) return;
+      if (taskCountDay(task) !== key || !task.completed) return;
       const name = categoryName(task.category || "Personal");
-      if (!categories[name]) categories[name] = { done: 0, planned: 0 };
-      categories[name].planned += 1;
-      if (task.completed) {
-        categories[name].done += 1;
-        taskDone += 1;
-      }
+      map[name] = (map[name] || 0) + 1;
     });
     (routines || []).forEach((routine) => {
-      const status = routineDotStatus(routine, key);
-      if (!["completed", "missed", "pending"].includes(status)) return;
+      if (routineDotStatus(routine, key) !== "completed") return;
       const name = categoryName(routine.category || "Personal");
-      if (!categories[name]) categories[name] = { done: 0, planned: 0 };
-      categories[name].planned += 1;
-      if (status === "completed") {
-        categories[name].done += 1;
-        routineDone += 1;
-      }
+      map[name] = (map[name] || 0) + 1;
     });
   });
-
-  let topCategory = "";
-  let topDone = 0;
-  let weakCategory = null;
-  Object.entries(categories).forEach(([name, stat]) => {
-    if (stat.done > topDone) {
-      topCategory = name;
-      topDone = stat.done;
-    }
-    if (stat.planned >= 2) {
-      const ratio = stat.done / stat.planned;
-      if (!weakCategory || ratio < weakCategory.ratio) weakCategory = { name, ratio };
-    }
-  });
-
-  let weakRoutine = null;
-  (routines || []).forEach((routine) => {
-    let planned = 0;
-    let done = 0;
-    keys.forEach((key) => {
-      const status = routineDotStatus(routine, key);
-      if (!["completed", "missed", "pending"].includes(status)) return;
-      planned += 1;
-      if (status === "completed") done += 1;
-    });
-    if (planned < 3) return;
-    const ratio = done / planned;
-    if (!weakRoutine || ratio < weakRoutine.ratio) weakRoutine = { title: routine.title, ratio };
-  });
-
-  let focus = "Keep this pace next month.";
-  if (weakRoutine && weakRoutine.ratio < 0.6) focus = improvePhrase(weakRoutine.title);
-  else if (weakCategory && weakCategory.ratio < 0.6) focus = improvePhrase(weakCategory.name);
-
-  return [
-    `You finished ${taskDone} tasks and ${routineDone} routines.`,
-    topCategory ? `You worked on ${topCategory} more.` : "",
-    focus
-  ].filter(Boolean);
+  return Object.entries(map)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 4);
 }
 
-function weekSummaryText(done, planned, prevDone, singular) {
-  const open = Math.max(planned - done, 0);
-  let summary = planned === 0
-    ? `No ${singular}s were due from Monday through today.`
-    : (open === 0 ? `All ${countLabel(done, singular)} finished since Monday.` : `Since Monday, ${countLabel(done, singular)} finished and ${open} still open.`);
-  const gap = Math.abs(done - prevDone);
-  if (gap >= 2) summary += ` ${gap} ${done > prevDone ? "more" : "fewer"} than last week.`;
-  return summary;
-}
-
-function bestDaySentence(days) {
-  const elapsed = days.filter((day) => !day.ahead && day.done > 0);
-  if (!elapsed.length) return "";
-  const maxDone = Math.max(...elapsed.map((day) => day.done));
-  const winners = [...new Set(elapsed.filter((day) => day.done === maxDone).map((day) => day.fullLabel))];
-  const lower = elapsed.filter((day) => day.done < maxDone).map((day) => day.done);
-  const next = lower.length ? Math.max(...lower) : 0;
-  if (winners.length === 1 && maxDone >= 2 && maxDone >= next + 2) return `${winners[0]} was the clearest day.`;
-  return "";
-}
-
-function escapeInsightText(value) {
-  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+function insightsMomentumCopy(pct, streak) {
+  if (pct >= 85) return { title: "On a roll", sub: "Beautiful consistency — protect this rhythm." };
+  if (pct >= 65) return { title: "Steady momentum", sub: "You're keeping a solid pace. One more win today helps." };
+  if (pct >= 40) return { title: "Building pace", sub: streak > 0 ? `Keep the ${streak}-day streak warm with one small win.` : "Small finishes stack into a stronger week." };
+  if (pct > 0) return { title: "Gentle start", sub: "Pick one easy item and cross it off — momentum loves beginnings." };
+  return { title: "Fresh page", sub: "Nothing finished yet. Start tiny and let the chart grow." };
 }
 
 function renderAnalytics() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayStr = localDateKey(today);
+  const period = insightsPeriod;
+  const anchor = insightsAnchorDate();
   const routineList = routines || [];
-
-  const dateEl = document.getElementById("insightsTodayDate");
-  if (dateEl) dateEl.textContent = today.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
-
-  const dueToday = tasks.filter(t => dueDay(t) === todayStr);
-  const dueTodayDone = dueToday.filter(t => t.completed).length;
-  const dueRoutines = routineList.filter(r => ["pending", "completed"].includes(routineDotStatus(r, todayStr)));
-  const routinesDoneToday = dueRoutines.filter(r => routineDotStatus(r, todayStr) === "completed").length;
-  const planned = dueToday.length + dueRoutines.length;
-  const donePlanned = dueTodayDone + routinesDoneToday;
-  const todayPct = planned ? Math.round((donePlanned / planned) * 100) : 0;
-
-  const heroTitle = document.getElementById("insightHeroTitle");
-  const heroSub = document.getElementById("insightHeroSub");
-  if (planned === 0) {
-    if (heroTitle) heroTitle.textContent = "Nothing due today";
-    if (heroSub) heroSub.textContent = "Add a task or routine when you're ready.";
-  } else {
-    if (heroTitle) heroTitle.textContent = `${donePlanned} of ${planned} done`;
-    const left = planned - donePlanned;
-    if (heroSub) heroSub.textContent = left === 0 ? "Today's list is finished." : `${left} still open today.`;
+  const keys = insightsDateKeys(period, anchor);
+  const prevKeys = insightsPrevKeys(period, anchor);
+  const cutoff = period === "month" ? insightsMonthCutoff(keys, todayStr) : todayStr;
+  const current = insightsPeriodTotals(keys, cutoff);
+  const prevCutoff = period === "month"
+    ? (prevKeys[prevKeys.length - 1] || cutoff)
+    : localDateKey(addDaysKey(today, -7));
+  const previous = insightsPeriodTotals(prevKeys, prevCutoff);
+  const weekBuckets = period === "month" ? insightsWeekBuckets(keys, cutoff) : [];
+  const barDays = insightsBarDays(keys, cutoff, period);
+  const delta = current.pct - previous.pct;
+  const weekKeys = currentWeekKeys(today);
+  const page = document.getElementById("analyticsView");
+  if (page) {
+    page.classList.toggle("is-week", period === "week");
+    page.classList.toggle("is-month", period === "month");
   }
-  const ring = document.getElementById("insightRing");
-  if (ring) ring.style.setProperty("--pct", String(todayPct));
-  const ringValue = document.getElementById("insightRingValue");
-  if (ringValue) ringValue.textContent = `${todayPct}%`;
-
-  const tasksFinishedToday = tasks.filter(t => finishedOn(t, todayStr)).length;
-  const finishedToday = tasksFinishedToday + routinesDoneToday;
-  const pending = tasks.filter(t => !t.completed).length;
-  const overdue = tasks.filter(t => !t.completed && dueDay(t) && dueDay(t) < todayStr).length;
-
-  let currentStreak = 0;
-  let longestStreak = 0;
-  routineList.forEach(r => {
-    currentStreak = Math.max(currentStreak, r.currentStreak || 0);
-    longestStreak = Math.max(longestStreak, r.longestStreak || 0);
-  });
+  const monthNav = document.getElementById("insightsMonthNav");
+  if (monthNav) monthNav.hidden = period !== "month";
 
   const setText = (id, value) => {
     const el = document.getElementById(id);
     if (el) el.textContent = value;
   };
-  setText("insightCompletedToday", finishedToday);
-  setText("insightCompletedTodaySub", `${tasksFinishedToday} tasks · ${routinesDoneToday} routines`);
-  setText("insightPendingTasks", pending);
-  setText("insightCarryOver", overdue);
-  setText("insightLongestStreak", currentStreak);
-  setText("insightStreakSub", routineList.length === 0 ? "Start a routine to build one" : (longestStreak > currentStreak ? `Best ever ${longestStreak} days` : "days in a row"));
 
-  if (overdue === 0) {
-    setText("insightFocusTitle", "No overdue tasks");
-    setText("insightFocusSub", "You're clear of yesterday's work.");
+  if (period === "month") {
+    setText("insightsMonthTitle", anchor.toLocaleDateString("en-US", { month: "long", year: "numeric" }));
+    setText("insightsRangeLabel", "Monthly overview");
+    setText("insightHeroKicker", "This month");
   } else {
-    setText("insightFocusTitle", `${overdue} overdue task${overdue === 1 ? "" : "s"}`);
-    setText("insightFocusSub", "Open Tasks to clear them.");
+    setText("insightsRangeLabel", "This week so far");
+    setText("insightHeroKicker", "This week");
   }
 
-  const weekKeys = currentWeekKeys(today);
+  setText("insightPctValue", `${current.pct}%`);
+  const donut = document.getElementById("insightDonut");
+  if (donut) requestAnimationFrame(() => donut.style.setProperty("--pct", String(current.pct)));
 
-  const paintChart = (kind, countId, boardId) => {
-    const days = weekKeys.map((key) => insightDayStat(key, todayStr, kind));
-    const done = days.reduce((sum, day) => sum + day.done, 0);
-    setText(countId, done);
-    const board = document.getElementById(boardId);
-    if (board) board.innerHTML = weekBoardHtml(days);
-  };
-  paintChart("tasks", "taskWeekCount", "taskWeekProgress");
-  paintChart("routines", "routineWeekCount", "routineWeekProgress");
-  setText("taskWeekNote", overdue ? `${overdue} overdue` : "");
+  if (!current.planned) {
+    setText("insightHeroTitle", period === "month" ? "Nothing planned this month yet." : "Nothing planned this week yet.");
+  } else {
+    setText("insightHeroTitle", `Done ${current.pct}% of what you planned.`);
+  }
 
-  const monthIndex = today.getMonth();
-  const monthYear = today.getFullYear();
-  const lastDay = new Date(monthYear, monthIndex + 1, 0).getDate();
-  const isMonthEnd = today.getDate() === lastDay;
-  const showLastMonth = today.getDate() <= 3 && !isMonthEnd;
-  const monthPanel = document.getElementById("monthSummaryPanel");
-  if (monthPanel) monthPanel.hidden = !(isMonthEnd || showLastMonth);
-  if (isMonthEnd || showLastMonth) {
-    const summaryMonth = showLastMonth ? new Date(monthYear, monthIndex - 1, 1) : today;
-    const summaryKeys = monthDateKeys(summaryMonth.getFullYear(), summaryMonth.getMonth());
-    setText("monthSummaryTitle", summaryMonth.toLocaleDateString("en-US", { month: "long" }));
-    const lines = document.getElementById("monthSummaryLines");
-    if (lines) {
-      lines.innerHTML = monthCoachLines(summaryKeys).map((line) => `<li>${escapeInsightText(line)}</li>`).join("");
+  const deltaEl = document.getElementById("insightHeroDelta");
+  if (deltaEl) {
+    deltaEl.classList.remove("is-up", "is-down", "is-neutral");
+    const compareLabel = period === "month" ? insightsPrevMonthName(anchor) : "last week";
+    if (!previous.planned && !current.planned) {
+      deltaEl.classList.add("is-neutral");
+      deltaEl.textContent = period === "month" ? `vs ${compareLabel}` : "vs last week";
+    } else if (delta > 0) {
+      deltaEl.classList.add("is-up");
+      deltaEl.textContent = `+${delta}% vs ${compareLabel}`;
+    } else if (delta < 0) {
+      deltaEl.classList.add("is-down");
+      deltaEl.textContent = `${delta}% vs ${compareLabel}`;
+    } else {
+      deltaEl.classList.add("is-neutral");
+      deltaEl.textContent = period === "month" ? `Same pace as ${compareLabel}` : "Same pace as last week";
     }
   }
 
-  const habitsBox = document.getElementById("insightHabits");
-  if (habitsBox) {
-    if (!routineList.length) {
-      habitsBox.innerHTML = "";
-    } else {
-      habitsBox.innerHTML = routineList.map((routine) => {
-        let due = 0;
-        let done = 0;
-        weekKeys.forEach((key) => {
-          if (key > todayStr) return;
-          const status = routineDotStatus(routine, key);
-          if (!["completed", "missed", "pending"].includes(status)) return;
-          due += 1;
-          if (status === "completed") done += 1;
-        });
-        const streak = routine.currentStreak || 0;
-        return `<div class="habit-row">
-          <span class="habit-icon">${routineIconHtml(routine)}</span>
-          <div class="habit-main">
-            <strong>${escapeInsightText(routine.title || "")}</strong>
+  setText(
+    "insightHeroHint",
+    current.planned
+      ? `${current.done} finished · ${Math.max(current.planned - current.done, 0)} still open`
+      : "Add a task or check a routine to light this up."
+  );
+
+  let monthRoutineDone = 0;
+  let monthRoutineDue = 0;
+  let monthBestStreak = 0;
+  routineList.forEach((routine) => {
+    const stats = insightsRoutinePeriodStats(routine, keys, cutoff);
+    monthRoutineDone += stats.done;
+    monthRoutineDue += stats.due;
+    monthBestStreak = Math.max(monthBestStreak, insightsBestStreakInKeys(routine, keys, cutoff));
+  });
+  const monthTaskKeys = insightsElapsedKeys(keys, cutoff);
+  const monthPeriodTasks = tasks.filter((task) => {
+    const day = taskCountDay(task);
+    return day && monthTaskKeys.includes(day);
+  });
+  const monthTaskDone = monthPeriodTasks.filter((task) => task.completed).length;
+  if (period === "month") {
+    setText("insightMonthRoutineStat", `${monthRoutineDone} / ${monthRoutineDue}`);
+    setText("insightMonthTaskStat", `${monthTaskDone} / ${monthPeriodTasks.length}`);
+    setText("insightMonthStreakStat", `${monthBestStreak} day${monthBestStreak === 1 ? "" : "s"}`);
+  }
+
+  const bars = document.getElementById("insightDailyBars");
+  if (bars && period === "week") {
+    bars.style.setProperty("--insight-bar-cols", String(Math.max(barDays.length, 1)));
+    const maxDone = Math.max(...barDays.map((day) => day.done), 1);
+    bars.innerHTML = barDays.map((day) => {
+      const height = day.ahead ? 0 : Math.max(day.done ? Math.round((day.done / maxDone) * 100) : 0, day.done ? 12 : 0);
+      return `
+        <div class="insight-day-col ${day.isToday ? "is-today" : ""} ${day.ahead ? "is-ahead" : ""}">
+          <span class="insight-day-value">${day.ahead ? "·" : day.done}</span>
+          <div class="insight-day-track">
+            <div class="insight-day-fill" style="height:0%" data-height="${height}%"></div>
           </div>
-          <span class="habit-score"><i data-lucide="flame"></i> ${streak} · ${done}/${due || 0}</span>
-        </div>`;
+          <span class="insight-day-name">${escapeInsightText(day.label)}</span>
+        </div>
+      `;
+    }).join("");
+    requestAnimationFrame(() => {
+      bars.querySelectorAll(".insight-day-fill").forEach((fill) => {
+        fill.style.height = fill.getAttribute("data-height") || "0%";
+      });
+    });
+  }
+
+  if (period === "month") {
+    const heat = document.getElementById("insightHeatmap");
+    if (heat) {
+      const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+      const startPad = (first.getDay() + 6) % 7; // Monday-first
+      const counts = keys.map((key) => ({ key, done: key > cutoff ? 0 : insightsDayDoneCount(key) }));
+      const maxDone = Math.max(...counts.map((item) => item.done), 1);
+      let html = "";
+      for (let i = 0; i < startPad; i++) html += `<div class="insight-heat-cell is-empty"></div>`;
+      counts.forEach((item) => {
+        const level = item.key > cutoff ? 0 : insightsHeatLevel(item.done, maxDone);
+        html += `<div class="insight-heat-cell lvl-${level}${item.key === todayStr ? " is-today" : ""}" title="${escapeInsightText(item.key)} · ${item.done} done"></div>`;
+      });
+      heat.innerHTML = html;
+    }
+
+    const trend = document.getElementById("insightWeekTrend");
+    if (trend) {
+      const bestPct = Math.max(...weekBuckets.filter((week) => !week.ahead).map((week) => week.pct), -1);
+      trend.style.setProperty("--insight-trend-cols", String(Math.max(weekBuckets.length, 1)));
+      trend.innerHTML = weekBuckets.map((week) => {
+        const height = week.ahead ? 0 : Math.max(week.pct, week.planned ? 8 : 0);
+        const isBest = !week.ahead && week.pct === bestPct && bestPct > 0;
+        return `
+          <div class="insight-trend-col ${isBest ? "is-best" : ""} ${week.ahead ? "is-ahead" : ""}">
+            <span class="insight-trend-value">${week.ahead ? "·" : `${week.pct}%`}</span>
+            <div class="insight-trend-track">
+              <div class="insight-trend-fill" style="height:0%" data-height="${height}%"></div>
+            </div>
+            <span class="insight-trend-name">${escapeInsightText(week.label)}</span>
+          </div>
+        `;
       }).join("");
+      requestAnimationFrame(() => {
+        trend.querySelectorAll(".insight-trend-fill").forEach((fill) => {
+          fill.style.height = fill.getAttribute("data-height") || "0%";
+        });
+      });
+    }
+  }
+
+  const routinesBox = document.getElementById("insightRoutinesList");
+  const routineSummary = document.getElementById("insightRoutineSummary");
+  if (routinesBox) {
+    if (!routineList.length) {
+      routinesBox.innerHTML = `<div class="insight-empty">No routines yet. Create one to track streaks here.</div>`;
+      if (routineSummary) routineSummary.textContent = "";
+    } else {
+      let totalDue = 0;
+      let totalDone = 0;
+      routinesBox.innerHTML = routineList.map((routine) => {
+        const stats = insightsRoutinePeriodStats(routine, keys, cutoff);
+        totalDue += stats.due;
+        totalDone += stats.done;
+        if (period === "month") {
+          const best = insightsBestStreakInKeys(routine, keys, cutoff);
+          return `
+            <article class="insight-routine-card is-month-style">
+              <div class="insight-routine-top">
+                <h4>${escapeInsightText(routine.title || "Routine")}</h4>
+                <span class="insight-routine-best"><i data-lucide="flame"></i> Best streak ${best}</span>
+              </div>
+              <div class="insight-routine-bar-track">
+                <div class="insight-routine-bar-fill" style="width:${stats.pct}%"></div>
+              </div>
+              <div class="insight-routine-foot">
+                <span>${stats.done} of ${stats.due || 0} days</span>
+                <strong>${stats.pct}%</strong>
+              </div>
+            </article>
+          `;
+        }
+        const streak = routine.currentStreak || 0;
+        const dots = weekKeys.map((key) => {
+          const [year, month, day] = key.split("-").map(Number);
+          const date = new Date(year, month - 1, day);
+          const status = routineDotStatus(routine, key);
+          const letter = date.toLocaleDateString("en-US", { weekday: "narrow" });
+          return `
+            <div class="insight-dot-cell">
+              <span>${escapeInsightText(letter)}</span>
+              <div class="insight-dot ${escapeInsightText(status)}${key === todayStr ? " is-today" : ""}"></div>
+            </div>
+          `;
+        }).join("");
+        return `
+          <article class="insight-routine-card">
+            <div class="insight-routine-top">
+              <div>
+                <h4>${escapeInsightText(routine.title || "Routine")}</h4>
+                <div class="insight-routine-streak"><i data-lucide="flame"></i> ${streak} day streak · ${stats.done}/${stats.due || 0}</div>
+              </div>
+              <span class="insight-routine-pct">${stats.pct}%</span>
+            </div>
+            <div class="insight-week-dots">${dots}</div>
+          </article>
+        `;
+      }).join("");
+      if (routineSummary) routineSummary.textContent = totalDue ? `${totalDone}/${totalDue} done` : "Nothing due yet";
+    }
+  }
+
+  const taskKeys = insightsElapsedKeys(keys, cutoff);
+  const periodTasks = tasks.filter((task) => {
+    const day = taskCountDay(task);
+    return day && taskKeys.includes(day);
+  });
+  const taskDone = periodTasks.filter((task) => task.completed).length;
+  const overdueCount = periodTasks.filter((task) => {
+    const due = dueDay(task);
+    return !task.completed && due && due < todayStr;
+  }).length;
+  const taskPending = periodTasks.filter((task) => {
+    if (task.completed) return false;
+    const due = dueDay(task);
+    return !(due && due < todayStr);
+  }).length;
+
+  const completedPct = periodTasks.length ? Math.round((taskDone / periodTasks.length) * 100) : 0;
+  setText("insightTaskTotal", periodTasks.length);
+  setText("insightTaskDone", taskDone);
+  setText("insightTaskPending", taskPending);
+  setText("insightTaskOverdue", overdueCount);
+  setText("insightTaskPeriodLabel", period === "month" ? "tasks this month" : "tasks this week");
+  setText("insightTaskCompletedPct", `${completedPct}% completed`);
+
+  const statusFill = document.getElementById("insightTaskStatusFill");
+  if (statusFill) {
+    requestAnimationFrame(() => { statusFill.style.width = `${completedPct}%`; });
+  }
+
+  const ontime = insightsTasksOnTime(periodTasks);
+  setText("insightOntimePct", `${ontime.pct}%`);
+  setText("insightOntimeTitle", ontime.title);
+  setText("insightOntimeLate", ontime.lateText);
+  const ontimeDonut = document.getElementById("insightOntimeDonut");
+  if (ontimeDonut) {
+    requestAnimationFrame(() => ontimeDonut.style.setProperty("--pct", String(ontime.pct)));
+  }
+
+  const highlights = document.getElementById("insightHighlights");
+  if (highlights) {
+    let cards;
+    if (period === "month") {
+      const scored = weekBuckets.filter((week) => !week.ahead && week.planned > 0);
+      const bestWeek = scored.length ? scored.reduce((best, week) => (week.pct > best.pct ? week : best), scored[0]) : null;
+      let skippedCard = null;
+      routineList.forEach((routine) => {
+        const stats = insightsRoutinePeriodStats(routine, keys, cutoff);
+        if (!stats.due) return;
+        if (!skippedCard || stats.pct < skippedCard.pct || (stats.pct === skippedCard.pct && stats.done < skippedCard.done)) {
+          skippedCard = { title: routine.title || "Routine", done: stats.done, due: stats.due, pct: stats.pct };
+        }
+      });
+      const weekend = insightsWeekendDipDetail(keys, cutoff);
+      cards = [
+        {
+          icon: "sparkles",
+          label: "Best week",
+          text: bestWeek ? `${bestWeek.fullLabel} at ${bestWeek.pct}%, your strongest this month.` : "No strong week yet."
+        },
+        {
+          icon: "circle-off",
+          label: "Most skipped",
+          text: skippedCard && skippedCard.pct < 100
+            ? `${skippedCard.title}, only ${skippedCard.done} of ${skippedCard.due} days.`
+            : "No skips worth noting."
+        },
+        {
+          icon: "cloud-sun",
+          label: "Weekend dip",
+          text: weekend.text
+        }
+      ];
+    } else {
+      const best = insightsBestDay(barDays);
+      const skipped = insightsMostSkipped(routineList, keys, cutoff);
+      const weekend = insightsWeekendDip(keys, cutoff);
+      cards = [
+        {
+          icon: "sparkles",
+          label: "Best day",
+          text: best ? `${best.fullLabel}, ${best.done} done.` : "No peak day yet."
+        },
+        {
+          icon: "circle-off",
+          label: "Most skipped",
+          text: skipped ? `${skipped.title} · missed ${skipped.missed}.` : "No skips worth noting."
+        },
+        {
+          icon: "cloud-sun",
+          label: "Weekend dip",
+          text: weekend ? weekend.text : "Weekends look calm so far."
+        }
+      ];
+    }
+    highlights.innerHTML = cards.map((card) => `
+      <article class="insight-chip">
+        <p class="insights-kicker"><i data-lucide="${card.icon}"></i> ${escapeInsightText(card.label)}</p>
+        <p>${escapeInsightText(card.text)}</p>
+      </article>
+    `).join("");
+  }
+
+  if (period === "week") {
+    let bestStreak = 0;
+    routineList.forEach((routine) => {
+      bestStreak = Math.max(bestStreak, routine.currentStreak || 0);
+    });
+    const weekOverdue = tasks.filter((task) => !task.completed && dueDay(task) && dueDay(task) < todayStr).length;
+    const momentumScore = Math.min(100, Math.round((current.pct * 0.7) + Math.min(bestStreak, 14) * 2 + (weekOverdue ? 0 : 8)));
+    const momentum = insightsMomentumCopy(current.pct, bestStreak);
+    setText("insightMomentumTitle", momentum.title);
+    setText("insightMomentumSub", momentum.sub);
+    setText("insightMomentumScore", String(momentumScore));
+    const fill = document.getElementById("insightMomentumFill");
+    if (fill) requestAnimationFrame(() => { fill.style.width = `${momentumScore}%`; });
+    const strip = document.getElementById("insightCategoryStrip");
+    if (strip) {
+      const cats = insightsCategoryBreakdown(keys, cutoff);
+      strip.innerHTML = cats.length
+        ? cats.map((cat) => `
+            <span class="insight-cat-pill">
+              <i data-lucide="${categoryIcon(cat.name)}"></i>
+              ${escapeInsightText(cat.name)} · ${cat.count}
+            </span>
+          `).join("")
+        : `<span class="insight-cat-pill">No finished categories yet</span>`;
     }
   }
 

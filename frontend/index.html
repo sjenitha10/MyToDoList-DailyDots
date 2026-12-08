@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DailyDots</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -427,48 +429,152 @@
         </div>
 
         <!-- ANALYTICS VIEW -->
-        <div class="main-content insights-page" id="analyticsView" style="display:none; flex-direction:column; overflow-y:auto; height:100%;">
+        <div class="main-content insights-page is-week" id="analyticsView" style="display:none; flex-direction:column; overflow-y:auto; height:100%;">
           <header class="insights-header">
-            <h2>Insights</h2>
-            <span id="insightsTodayDate" class="insights-date"></span>
+            <div class="insights-header-copy">
+              <h2>Insights</h2>
+              <p id="insightsRangeLabel" class="insights-range-label">This week so far</p>
+            </div>
+            <div class="insights-month-nav" id="insightsMonthNav" hidden>
+              <button type="button" class="insights-month-arrow" onclick="shiftInsightsMonth(-1)" aria-label="Previous month"><i data-lucide="chevron-left"></i></button>
+              <strong id="insightsMonthTitle">March 2026</strong>
+              <button type="button" class="insights-month-arrow" onclick="shiftInsightsMonth(1)" aria-label="Next month"><i data-lucide="chevron-right"></i></button>
+            </div>
+            <div class="insights-period-toggle" role="tablist" aria-label="Insights period">
+              <button type="button" class="period-btn active" id="insightsPeriodWeek" onclick="setInsightsPeriod('week')" role="tab" aria-selected="true">Week</button>
+              <button type="button" class="period-btn" id="insightsPeriodMonth" onclick="setInsightsPeriod('month')" role="tab" aria-selected="false">Month</button>
+            </div>
           </header>
 
-          <section class="insights-pair">
-            <article class="insight-panel chart-panel">
-              <div class="chart-head">
-                <span class="chart-art"><i data-lucide="list-checks"></i></span>
-                <div>
-                  <p class="insights-kicker">Tasks</p>
-                  <strong id="taskWeekCount">0</strong>
+          <div class="insights-top-grid">
+            <section class="insight-hero-card">
+              <div class="insight-donut" id="insightDonut" style="--pct:0">
+                <div class="insight-donut-inner">
+                  <strong id="insightPctValue">0%</strong>
                 </div>
-                <span id="taskWeekNote" class="chart-note"></span>
               </div>
-              <div id="taskWeekProgress" class="bar-chart"></div>
-            </article>
+              <div class="insight-hero-copy">
+                <p class="insights-kicker" id="insightHeroKicker">This week</p>
+                <h3 id="insightHeroTitle">Done 0% of what you planned.</h3>
+                <p id="insightHeroDelta" class="insight-delta is-neutral">vs last week</p>
+                <p id="insightHeroHint" class="insight-hero-hint week-only"></p>
+              </div>
+              <div class="insight-month-stats month-only" id="insightMonthStats">
+                <div class="insight-month-stat">
+                  <strong id="insightMonthRoutineStat">0 / 0</strong>
+                  <span>Routines done</span>
+                </div>
+                <div class="insight-month-stat">
+                  <strong id="insightMonthTaskStat">0 / 0</strong>
+                  <span>Tasks done</span>
+                </div>
+                <div class="insight-month-stat">
+                  <strong id="insightMonthStreakStat">0 days</strong>
+                  <span>Best streak</span>
+                </div>
+              </div>
+            </section>
 
-            <article class="insight-panel chart-panel">
-              <div class="chart-head">
-                <span class="chart-art"><i data-lucide="repeat"></i></span>
-                <div>
-                  <p class="insights-kicker">Routines</p>
-                  <strong id="routineWeekCount">0</strong>
+            <section class="insight-panel insight-bars-card week-only">
+              <p class="insights-kicker">Done per day</p>
+              <div id="insightDailyBars" class="insight-daily-bars"></div>
+            </section>
+          </div>
+
+          <div class="insights-month-charts month-only">
+            <section class="insight-panel insight-activity-card">
+              <div class="insight-activity-head">
+                <p class="insights-kicker">Activity</p>
+                <div class="insight-heat-legend" aria-hidden="true">
+                  <span>Less</span>
+                  <i></i><i></i><i></i><i></i><i></i>
+                  <span>More</span>
                 </div>
               </div>
-              <div id="routineWeekProgress" class="bar-chart"></div>
-            </article>
+              <div class="insight-heat-weekdays">
+                <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+              </div>
+              <div id="insightHeatmap" class="insight-heatmap"></div>
+            </section>
+
+            <section class="insight-panel insight-trend-card">
+              <p class="insights-kicker">Weekly trend</p>
+              <div id="insightWeekTrend" class="insight-week-trend"></div>
+            </section>
+          </div>
+
+          <section class="insight-section">
+            <div class="insight-section-head">
+              <p class="insights-kicker">Routines</p>
+              <span id="insightRoutineSummary" class="insight-section-meta"></span>
+            </div>
+            <div id="insightRoutinesList" class="insight-routines-list"></div>
           </section>
 
-          <section id="insightHabits" class="insight-habits"></section>
+          <section class="insight-panel insight-tasks-card">
+            <div class="insight-tasks-layout">
+              <div class="insight-tasks-summary">
+                <p class="insights-kicker">Tasks</p>
+                <strong id="insightTaskTotal">0</strong>
+                <span id="insightTaskPeriodLabel">tasks this week</span>
+              </div>
 
-          <section id="monthSummaryPanel" class="insight-panel month-card" hidden>
-            <div class="month-art"><i data-lucide="sparkles"></i></div>
-            <div>
-              <p class="insights-kicker">Month end</p>
-              <h3 id="monthSummaryTitle">Month</h3>
-              <ul id="monthSummaryLines"></ul>
+              <div class="insight-tasks-status">
+                <div class="insight-tasks-status-head">
+                  <p class="insights-kicker">Status</p>
+                  <span id="insightTaskCompletedPct">0% completed</span>
+                </div>
+                <div class="insight-tasks-status-track">
+                  <div id="insightTaskStatusFill" class="insight-tasks-status-fill" style="width:0%"></div>
+                </div>
+                <div class="insight-tasks-status-grid">
+                  <div class="insight-status-box">
+                    <span class="insight-status-label"><i class="dot done"></i> Done</span>
+                    <strong id="insightTaskDone">0</strong>
+                  </div>
+                  <div class="insight-status-box">
+                    <span class="insight-status-label"><i class="dot pending"></i> Pending</span>
+                    <strong id="insightTaskPending">0</strong>
+                  </div>
+                  <div class="insight-status-box">
+                    <span class="insight-status-label"><i class="dot overdue"></i> Overdue</span>
+                    <strong id="insightTaskOverdue">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="insight-tasks-ontime">
+                <div class="insight-ontime-donut" id="insightOntimeDonut" style="--pct:0">
+                  <span id="insightOntimePct">0%</span>
+                </div>
+                <div class="insight-ontime-copy">
+                  <p class="insights-kicker">On time</p>
+                  <strong id="insightOntimeTitle">0 of 0 finished before the due date</strong>
+                  <span id="insightOntimeLate">0 finished late</span>
+                </div>
+              </div>
             </div>
           </section>
 
+          <section class="insight-panel insight-momentum-card week-only" id="insightMomentumCard">
+            <div class="insight-momentum-top">
+              <div>
+                <p class="insights-kicker">Momentum</p>
+                <h3 id="insightMomentumTitle">Building pace</h3>
+                <p id="insightMomentumSub">Keep showing up — streaks love consistency.</p>
+              </div>
+              <div class="insight-momentum-score">
+                <strong id="insightMomentumScore">0</strong>
+                <span>score</span>
+              </div>
+            </div>
+            <div class="insight-momentum-track">
+              <div id="insightMomentumFill" class="insight-momentum-fill" style="width:0%"></div>
+            </div>
+            <div id="insightCategoryStrip" class="insight-category-strip"></div>
+          </section>
+
+          <section class="insight-highlights" id="insightHighlights"></section>
         </div>
         
       </div>
